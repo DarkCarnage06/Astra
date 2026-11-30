@@ -18,6 +18,7 @@ import type { BirthDetails, ChartResponse } from './types/chart';
 const KEYS = {
   birthDetails:  'astra:birth_details',
   chartResponse: 'astra:chart_response',
+  accountChart:   'astra:account_chart',
   readingCache:  'astra:reading_cache',
   geocodeCache:  'astra:geocode_cache',
 } as const;
@@ -84,6 +85,24 @@ export function loadChartResponse(): ChartResponse | null {
 
 export function clearChartResponse(): void {
   safeRemove(KEYS.chartResponse);
+}
+
+// ---------------------------------------------------------------------------
+// Account chart
+// ---------------------------------------------------------------------------
+
+export type SavedChart = { birthDetails: BirthDetails; chart: ChartResponse };
+
+export function loadAccountChart(owner: string): SavedChart | null {
+  const entry = safeGet<{ owner: string; data: SavedChart }>(KEYS.accountChart);
+  return entry?.owner === owner ? entry.data : null;
+}
+
+export function saveAccountChart(owner: string, data: SavedChart): void {
+  clearReadingCache();
+  safeSet(KEYS.accountChart, { owner, data });
+  saveBirthDetails(data.birthDetails);
+  saveChartResponse(data.chart);
 }
 
 // ---------------------------------------------------------------------------

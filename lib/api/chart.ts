@@ -40,7 +40,7 @@ export class ChartApiError extends Error {
  * @throws ChartApiError on API error responses
  * @throws Error on network failure or timeout
  */
-export async function generateChart(request: BirthDetails): Promise<ChartResponse> {
+export async function generateChart(request: BirthDetails, { persist = true }: { persist?: boolean } = {}): Promise<ChartResponse> {
   const startTime = Date.now();
   const endpoint = '/api/chart';
 
@@ -49,20 +49,18 @@ export async function generateChart(request: BirthDetails): Promise<ChartRespons
 
   try {
     console.log(`[lib/api/chart] Requesting: ${endpoint}`);
-    console.log(`[lib/api/chart] Request Body:`, JSON.stringify(request));
     const response = await fetch(endpoint, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
         Accept: 'application/json',
       },
-      body: JSON.stringify(request),
+      body: JSON.stringify(persist ? request : { ...request, persist: false }),
       signal: controller.signal,
     });
 
     console.log(`[lib/api/chart] Response status: ${response.status}`);
     const bodyText = await response.text();
-    console.log(`[lib/api/chart] Response body:`, bodyText);
 
     const latencyMs = Date.now() - startTime;
     trackApiLatency(endpoint, latencyMs);

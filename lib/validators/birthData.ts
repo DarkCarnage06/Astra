@@ -49,7 +49,7 @@ export function validateDate(date: string): ValidationError | null {
   }
 
   const parsed = new Date(date);
-  if (isNaN(parsed.getTime())) {
+  if (isNaN(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== date) {
     return { field: 'date', message: 'Please enter a valid calendar date.' };
   }
 

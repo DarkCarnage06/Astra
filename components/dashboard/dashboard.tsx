@@ -16,13 +16,16 @@ import {
   AlertCircle,
   Calendar,
   ArrowRight,
+  ArrowUpRight,
+  Eclipse,
+  ScanLine,
 } from 'lucide-react';
-import { useEffect, useState, useCallback, useMemo, memo } from 'react';
-import { useRouter } from 'next/navigation';
+import { useEffect, useState, useMemo, memo } from 'react';
+import Link from 'next/link';
 
-import { loadBirthDetails, loadChartResponse, saveBirthDetails, saveChartResponse } from '../../lib/storage';
+import { useSavedChart } from '../../lib/use-saved-chart';
+import { ChartState, WorkspaceHeading } from './workspace-page';
 import { calculatePanchang } from '../../lib/astrology/panchangEngine';
-import { toast } from '../../lib/toast';
 import { getCachedReadings, setCachedReadings } from '../../services/ai/cache';
 import { track, ANALYTICS_EVENTS } from '../../lib/analytics';
 import { THEME } from '../../config/theme';
@@ -55,30 +58,20 @@ function ordinal(n: number): string {
 }
 
 // ---------------------------------------------------------------------------
-// Animation helpers
-// ---------------------------------------------------------------------------
-const fadeUp = (delay = 0) => ({
-  initial: { opacity: 0, y: 20 },
-  animate: { opacity: 1, y: 0 },
-  transition: { duration: 0.5, delay },
-});
-
-// ---------------------------------------------------------------------------
 // StatCard
 // ---------------------------------------------------------------------------
 const StatCard = memo(function StatCard({ label, value, sub, color }: { label: string; value: string; sub: string; color: string }) {
   return (
     <motion.div
-      {...fadeUp(0.1)}
-      whileHover={{ y: -4, scale: 1.01 }}
+
       transition={{ duration: 0.25 }}
       style={{ willChange: 'transform' }}
-      className="group relative flex min-w-0 flex-col gap-1 overflow-hidden rounded-2xl border border-white/5 bg-surface p-4 shadow-premium-card sm:rounded-[20px] sm:p-6"
+      className="group relative flex min-w-0 flex-col gap-1 overflow-hidden rounded-2xl border border-white/5 bg-surface p-4 sm:p-5"
     >
       <div className="absolute top-0 right-0 p-4 opacity-10 transition-opacity group-hover:opacity-20" style={{ color }}>
         <Star size={64} className="blur-xl" />
       </div>
-      <p className="text-[11px] font-semibold uppercase tracking-[0.2em] relative z-10" style={{ color }}>{label}</p>
+      <p className="text-xs font-medium text-secondary relative z-10">{label}</p>
       <p className="relative z-10 mt-1 truncate font-display text-[clamp(1.15rem,6vw,1.875rem)] font-medium text-text sm:mt-2">{value}</p>
       <p className="relative z-10 mt-1 truncate text-[11px] text-secondary sm:text-xs">{sub}</p>
     </motion.div>
@@ -98,7 +91,7 @@ const PlanetRow = memo(function PlanetRow({ planet, index }: { planet: PlanetInf
       animate={{ opacity: 1, x: 0 }}
       transition={{ delay: 0.2 + index * 0.06, duration: 0.4 }}
       style={{ willChange: 'transform, opacity' }}
-      className="group flex items-center gap-4 rounded-xl border border-white/0 px-3 py-3 transition hover:bg-surface-hover"
+      className="grid grid-cols-[2rem_minmax(3rem,1fr)_minmax(4rem,1fr)_auto] items-center gap-2 border-b border-white/10 py-3 last:border-0 sm:gap-3"
     >
       <div
         className="flex h-8 w-8 items-center justify-center rounded-lg border border-white/5"
@@ -106,7 +99,7 @@ const PlanetRow = memo(function PlanetRow({ planet, index }: { planet: PlanetInf
       >
         <Icon size={14} />
       </div>
-      <div className="flex w-32 flex-shrink-0 flex-col">
+      <div className="min-w-0">
         <p className="text-[13px] font-medium text-text">
           {planet.name}
           {planet.retrograde && (
@@ -114,9 +107,9 @@ const PlanetRow = memo(function PlanetRow({ planet, index }: { planet: PlanetInf
           )}
         </p>
       </div>
-      <div className="flex flex-1 items-center gap-4 text-[13px] text-secondary">
-        <span className="w-16">{planet.sign}</span>
-        <span className="w-16 tabular-nums">{planet.degree.toFixed(2)}°</span>
+      <div className="grid gap-0.5 text-xs text-secondary min-[390px]:grid-cols-2 min-[390px]:gap-2">
+        <span className="min-w-0">{planet.sign}</span>
+        <span className="tabular-nums">{planet.degree.toFixed(2)}°</span>
       </div>
       <span className="rounded bg-surface px-2 py-1 text-[10px] font-medium uppercase tracking-wider text-secondary border border-white/5">
         {ordinal(planet.house)} house
@@ -203,10 +196,10 @@ const ReadingCardSkeleton = memo(function ReadingCardSkeleton({ index }: { index
 // Main Dashboard
 // ---------------------------------------------------------------------------
 export function Dashboard() {
-  const router = useRouter();
-
-  const [birth, setBirth] = useState<BirthDetails | null>(null);
-  const [chart, setChart] = useState<ChartResponse | null>(null);
+  const { state, retry } = useSavedChart();
+  const birth = state.status === 'ready' ? state.data.birthDetails : null;
+  const chart = state.status === 'ready' ? state.data.chart : null;
+  const [readingAttempt, setReadingAttempt] = useState(0);
   const [readings, setReadings] = useState<AiReading[]>([]);
   const [readingsLoading, setReadingsLoading] = useState(false);
   const [readingsError, setReadingsError] = useState<string | null>(null);
@@ -224,183 +217,118 @@ export function Dashboard() {
     }
   }, [birth]);
 
-  // ---------------------------------------------------------------------------
-  // Load birth + chart from localStorage on mount
-  // ---------------------------------------------------------------------------
   useEffect(() => {
-    const restoreOrRedirect = async () => {
-      const storedBirth = loadBirthDetails();
-      const storedChart = loadChartResponse();
+    if (chart) track(ANALYTICS_EVENTS.DASHBOARD_VIEWED);
+  }, [chart]);
 
-      if (storedBirth && storedChart) {
-        setBirth(storedBirth);
-        setChart(storedChart);
-        track(ANALYTICS_EVENTS.DASHBOARD_VIEWED);
+  useEffect(() => {
+    if (!birth || !chart) return;
+    const controller = new AbortController();
+    async function fetchReadings(birthData: BirthDetails, chartData: ChartResponse) {
+      if (!FEATURES.aiReadings) return;
+
+      // Check cache first
+      const cached = getCachedReadings(birthData);
+      if (cached) {
+        setReadings(cached.readings as AiReading[]);
         return;
       }
 
-      try {
-        console.log('[Dashboard] LocalStorage empty. Attempting to fetch chart from DB...');
-        const res = await fetch('/api/chart');
-        if (res.ok) {
-          const data = await res.json();
-          if (data.birthDetails && data.chart) {
-            console.log('[Dashboard] Restored chart from DB. Updating LocalStorage.');
-            saveBirthDetails(data.birthDetails);
-            saveChartResponse(data.chart);
-            setBirth(data.birthDetails);
-            setChart(data.chart);
-            track(ANALYTICS_EVENTS.DASHBOARD_VIEWED);
-            return;
-          }
-        }
-      } catch (err) {
-        console.error('[Dashboard] Error restoring chart from DB:', err);
-      }
+      setReadingsLoading(true);
+      setReadingsError(null);
+      setReadings([]);
 
-      console.warn('[Dashboard] Restoring failed. Redirecting to /birth-form.');
-      router.replace('/birth-form');
-    };
+      track(ANALYTICS_EVENTS.READING_STARTED, { themes: ALL_READING_THEMES.length });
 
-    restoreOrRedirect();
-  }, [router]);
+      const collected: AiReading[] = [];
 
-  // ---------------------------------------------------------------------------
-  // Fetch AI readings once chart is available
-  // ---------------------------------------------------------------------------
-  const fetchReadings = useCallback(async (birthData: BirthDetails, chartData: ChartResponse) => {
-    if (!FEATURES.aiReadings) return;
-
-    // Check cache first
-    const cached = getCachedReadings(birthData);
-    if (cached) {
-      setReadings(cached.readings as AiReading[]);
-      return;
-    }
-
-    setReadingsLoading(true);
-    setReadingsError(null);
-    setReadings([]);
-
-    track(ANALYTICS_EVENTS.READING_STARTED, { themes: ALL_READING_THEMES.length });
-
-    const collected: AiReading[] = [];
-
-    for (const theme of ALL_READING_THEMES) {
-      setStreamingTheme(theme);
-      try {
-        const res = await fetch('/api/reading', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ theme, birth: birthData, chart: chartData, stream: false }),
-        });
-
-        if (res.ok) {
-          const reading: AiReading = await res.json();
-          collected.push(reading);
-          // Reveal card as it arrives (progressive)
-          setReadings((prev) => {
-            const updated = [...prev, reading].sort((a, b) => a.priority - b.priority);
-            return updated;
+      for (const theme of ALL_READING_THEMES) {
+        if (controller.signal.aborted) return;
+        setStreamingTheme(theme);
+        try {
+          const res = await fetch('/api/reading', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ theme, birth: birthData, chart: chartData, stream: false }),
+            signal: controller.signal,
           });
+
+          if (res.ok) {
+            const reading: AiReading = await res.json();
+            if (controller.signal.aborted) return;
+            collected.push(reading);
+            // Reveal card as it arrives (progressive)
+            setReadings((prev) => {
+              const updated = [...prev, reading].sort((a, b) => a.priority - b.priority);
+              return updated;
+            });
+          }
+        } catch {
+          // Skip failed theme — don't block the rest
         }
-      } catch {
-        // Skip failed theme — don't block the rest
+      }
+
+      if (controller.signal.aborted) return;
+      setStreamingTheme(null);
+      setReadingsLoading(false);
+
+      if (collected.length !== ALL_READING_THEMES.length) {
+        setReadingsError(collected.length === 0 ? 'Readings are temporarily unavailable. Try again to regenerate them.' : 'Some readings could not be generated. Try again to load the full set.');
+      } else {
+        const readingSet: AiReadingSet = { readings: collected, generatedAt: new Date().toISOString(), chartHash: '' };
+        setCachedReadings(birthData, readingSet);
+        track(ANALYTICS_EVENTS.READING_COMPLETED, { count: collected.length });
       }
     }
+    void fetchReadings(birth, chart);
+    return () => controller.abort();
+  }, [birth, chart, readingAttempt]);
 
-    setStreamingTheme(null);
-    setReadingsLoading(false);
-
-    if (collected.length === 0) {
-      setReadingsError('AI readings could not be generated. Your chart data is still accurate.');
-      toast.error('AI readings could not be generated.');
-    } else {
-      // Cache the completed set
-      const readingSet: AiReadingSet = {
-        readings: collected,
-        generatedAt: new Date().toISOString(),
-        chartHash: '',
-      };
-      setCachedReadings(birthData, readingSet);
-      track(ANALYTICS_EVENTS.READING_COMPLETED, { count: collected.length });
-    }
-  }, []);
-
-  useEffect(() => {
-    if (birth && chart) {
-      fetchReadings(birth, chart);
-    }
-  }, [birth, chart, fetchReadings]);
-
-  // ---------------------------------------------------------------------------
-  // Loading state (before localStorage hydration)
-  // ---------------------------------------------------------------------------
-  if (!birth || !chart) {
+  if (state.status !== 'ready') {
     return (
-      <div
-        className="flex min-h-screen flex-col items-center justify-center gap-4"
-        role="status"
-        aria-live="polite"
-        aria-label="Loading your chart"
-      >
-        <motion.div animate={{ rotate: 360 }} transition={{ duration: 1.2, repeat: Infinity, ease: 'linear' }}>
-          <Sparkles size={28} className="text-[#D4AF37]" />
-        </motion.div>
-        <p className="text-sm text-[#B8BCC8]">Loading your chart…</p>
+      <div className="workspace-page">
+        <WorkspaceHeading title="Your overview" description="Open your birth chart, planetary periods, and Astra readings." icon={Eclipse} />
+        <ChartState status={state.status} onRetry={retry} title="Create your birth chart" description="Enter your birth details to open your personalized Astra workspace." />
       </div>
     );
   }
-
   // ---------------------------------------------------------------------------
   // Render
   // ---------------------------------------------------------------------------
+  const { birthDetails: details, chart: personalChart } = state.data;
   return (
-    <div className="mx-auto max-w-7xl px-4 pb-8 pt-5 sm:px-6 sm:pt-8 lg:px-8">
+    <div className="workspace-page">
+      <header className="workspace-overview-hero">
+        <Eclipse size={30} aria-hidden="true" />
+        <h1>{details.name}’s sky</h1>
+        <p className="mt-3 max-w-lg text-sm leading-relaxed">
+          {details.displayPlace ?? details.place} · <time dateTime={details.date}>{details.date}</time>
+          {details.knownTime && details.time ? ' · ' + details.time : ' · Birth time estimated'}
+        </p>
+        <Link href="/birth-form?mode=update" className="astra-button astra-button-secondary mt-5">Edit birth details <ArrowUpRight size={15} aria-hidden="true" /></Link>
+      </header>
 
-      {/* ---- Header ---- */}
-      <motion.div {...fadeUp(0)} className="relative mb-6 overflow-hidden rounded-2xl border border-white/5 bg-surface p-5 shadow-premium-card sm:mb-8 sm:rounded-[24px] sm:p-8">
-        <div className="absolute inset-0 bg-premium-gradient opacity-50 pointer-events-none" />
-        <div className="relative z-10 flex flex-col items-start md:flex-row md:items-end justify-between gap-6">
-          <div>
-            <p className="mb-3 text-[11px] font-semibold uppercase tracking-[0.25em] text-gold/80">Your Cosmic Blueprint</p>
-            <h1 className="font-display text-4xl font-medium tracking-tight text-text sm:text-5xl">
-              {birth.name}
-            </h1>
-            <p className="mt-4 text-[13px] text-secondary flex items-center gap-2">
-              <span>Born {birth.date}</span>
-              {birth.knownTime && birth.time ? <span className="text-secondary/30">•</span> : ''}
-              {birth.knownTime && birth.time ? <span>{birth.time}</span> : ''}
-              <span className="text-secondary/30">•</span>
-              <span>{birth.displayPlace ?? birth.place}</span>
-            </p>
-          </div>
-          <div className="flex flex-col items-start md:items-end gap-4">
-            <button
-              onClick={() => router.push('/birth-form')}
-              className="inline-flex items-center justify-center rounded-full border border-white/5 bg-white/5 px-5 py-2 text-xs font-medium text-text transition hover:bg-white/10"
-            >
-              Start Over
-            </button>
-            <p className="text-[10px] text-secondary/50 font-medium tracking-wide uppercase">
-              {chart.ayanamsa} · {chart.metadata.calculationTimeMs?.toFixed(0) ?? '–'}ms
-            </p>
-          </div>
-        </div>
-      </motion.div>
-
+      <nav aria-label="Explore your chart" className="workspace-quick-links">
+        {[
+          { href: '/dashboard/chart', label: 'Open birth chart', Icon: ScanLine },
+          { href: '/dashboard/timeline', label: 'Explore Dasha timeline', Icon: Clock },
+          { href: '/ask-astra', label: 'Ask about your chart', Icon: Sparkles },
+        ].map(({ href, label, Icon }) => (
+          <Link href={href} key={href}><Icon size={17} aria-hidden="true" /> {label} <ArrowRight size={15} aria-hidden="true" /></Link>
+        ))}
+      </nav>
       {/* ---- Stat row ---- */}
       <div className="mb-6 grid grid-cols-2 gap-3 sm:mb-8 sm:gap-4 xl:grid-cols-4">
-        <StatCard label="Sun Sign" value={chart.sunSign} sub={`${THEME.elementMap[chart.sunSign] ?? ''} Sign`} color={THEME.signColors[chart.sunSign] ?? THEME.colors.gold} />
-        <StatCard label="Moon Sign" value={chart.moonSign} sub={`${chart.nakshatra.name} Nakshatra`} color={THEME.signColors[chart.moonSign] ?? THEME.colors.blue} />
-        <StatCard label="Ascendant" value={chart.ascendant.sign} sub={`${chart.ascendant.degree.toFixed(1)}° Rising`} color={THEME.colors.gold} />
-        <StatCard label="Mahadasha" value={chart.dasha.mahadasha} sub={`${chart.dasha.remainingYears.toFixed(1)} yrs remaining`} color={THEME.colors.green} />
+        <StatCard label="Sun Sign" value={personalChart.sunSign} sub={`${THEME.elementMap[personalChart.sunSign] ?? ''} Sign`} color={THEME.signColors[personalChart.sunSign] ?? THEME.colors.gold} />
+        <StatCard label="Moon Sign" value={personalChart.moonSign} sub={`${personalChart.nakshatra.name} Nakshatra`} color={THEME.signColors[personalChart.moonSign] ?? THEME.colors.blue} />
+        <StatCard label="Ascendant" value={personalChart.ascendant.sign} sub={`${personalChart.ascendant.degree.toFixed(1)}° Rising`} color={THEME.colors.gold} />
+        <StatCard label="Mahadasha" value={personalChart.dasha.mahadasha} sub={`${personalChart.dasha.remainingYears.toFixed(1)} yrs remaining`} color={THEME.colors.green} />
       </div>
 
       {/* ---- Today's Panchang Banner ---- */}
       {todayPanchang && (
         <motion.div
-          {...fadeUp(0.12)}
+
           className="mb-8 relative overflow-hidden rounded-[24px] border border-white/5 bg-gradient-to-r from-surface via-surface to-gold/5 p-6 shadow-premium-card"
         >
           <div className="flex flex-col md:flex-row md:items-center justify-between gap-6">
@@ -410,10 +338,7 @@ export function Dashboard() {
               </div>
               <div>
                 <div className="flex items-center gap-2 mb-1">
-                  <span className="text-[10px] font-bold uppercase tracking-[0.2em] text-gold">Current Panchang Today</span>
-                  <span className="rounded-full bg-emerald-500/10 px-2 py-0.5 text-[9px] font-semibold uppercase tracking-wider text-emerald-400 border border-emerald-500/20">
-                    Live
-                  </span>
+                  <span className="text-[10px] font-bold uppercase tracking-[0.2em] text-gold">Today’s Panchang</span>
                 </div>
                 <h2 className="font-display text-xl font-medium text-text">
                   {todayPanchang.tithi.paksha} {todayPanchang.tithi.name} · {todayPanchang.nakshatra.name} (Pada {todayPanchang.nakshatra.pada})
@@ -429,29 +354,22 @@ export function Dashboard() {
                 </p>
               </div>
             </div>
-
-            <button
-              onClick={() => router.push('/dashboard/panchang')}
-              className="inline-flex flex-shrink-0 items-center gap-2 rounded-full border border-gold/30 bg-gold/10 px-5 py-2.5 text-xs font-semibold text-gold transition hover:bg-gold hover:text-black shadow-goldGlow"
-            >
-              <span>View Full Panchang &amp; Muhurtas</span>
-              <ArrowRight size={13} />
-            </button>
+            <Link href="/dashboard/panchang" className="astra-button astra-button-secondary shrink-0">View today’s Panchang <ArrowRight size={15} aria-hidden="true" /></Link>
           </div>
         </motion.div>
       )}
 
       {/* ---- Main grid ---- */}
-      <div className="grid gap-6 lg:grid-cols-[1fr_1.5fr]">
+      <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.25fr)]">
 
         {/* Left — Planetary positions */}
-        <motion.section {...fadeUp(0.15)} className="rounded-[24px] border border-white/5 bg-surface p-8 shadow-premium-card">
+        <motion.section className="workspace-panel p-4 sm:p-6">
           <p className="mb-6 text-[11px] font-semibold uppercase tracking-[0.2em] text-gold/80 flex items-center gap-2">
             <Compass size={12} className="opacity-70" />
             Planetary Positions
           </p>
           <div className="flex flex-col gap-1">
-            {chart.planets.map((planet, i) => (
+            {personalChart.planets.map((planet, i) => (
               <PlanetRow key={planet.name} planet={planet} index={i} />
             ))}
           </div>
@@ -461,7 +379,7 @@ export function Dashboard() {
         <div className="flex flex-col gap-6">
 
           {/* AI Readings */}
-          <motion.section {...fadeUp(0.2)} className="rounded-[24px] border border-white/5 bg-surface p-8 shadow-premium-card">
+          <motion.section className="workspace-panel p-4 sm:p-6">
             <div className="mb-8 flex items-center justify-between">
               <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-gold/80 flex items-center gap-2">
                 <Sparkles size={12} className="opacity-70" />
@@ -478,7 +396,7 @@ export function Dashboard() {
               )}
               {readingsError && !readingsLoading && (
                 <button
-                  onClick={() => birth && chart && fetchReadings(birth, chart)}
+                  onClick={() => setReadingAttempt((previous) => previous + 1)}
                   className="flex items-center gap-1.5 text-xs font-medium text-gold hover:text-text transition"
                 >
                   <RefreshCw size={11} /> Retry
@@ -503,17 +421,17 @@ export function Dashboard() {
               ))}
 
               {/* Error state */}
-              {readingsError && readings.length === 0 && (
+              {readingsError && (
                 <div className="flex items-start gap-2.5 rounded-xl border border-red-400/20 bg-red-400/5 p-4 text-[13px] text-red-400">
                   <AlertCircle size={15} className="mt-0.5 flex-shrink-0" />
-                  <span>{readingsError}</span>
+                  <span role="alert">{readingsError}</span>
                 </div>
               )}
             </div>
           </motion.section>
 
           {/* Dasha Timeline */}
-          <motion.section {...fadeUp(0.25)} className="rounded-[24px] border border-white/5 bg-surface p-8 shadow-premium-card">
+          <motion.section className="workspace-panel p-4 sm:p-6">
             <p className="mb-8 text-[11px] font-semibold uppercase tracking-[0.2em] text-gold/80 flex items-center gap-2">
               <Clock size={12} className="opacity-70" />
               Vimshottari Dasha
@@ -522,11 +440,11 @@ export function Dashboard() {
               <div className="absolute bottom-4 left-[27px] top-4 w-[1px] bg-white/5" />
               {[
                 {
-                  title: `${chart.dasha.mahadasha} Mahadasha`,
-                  sub: `${chart.dasha.antardasha} Antardasha`,
-                  period: `${chart.dasha.startDate} → ${chart.dasha.endDate}`,
-                  body: `${chart.dasha.remainingYears.toFixed(1)} years remaining in this phase.`,
-                  color: THEME.planetColors[chart.dasha.mahadasha] ?? THEME.colors.gold,
+                  title: `${personalChart.dasha.mahadasha} Mahadasha`,
+                  sub: `${personalChart.dasha.antardasha} Antardasha`,
+                  period: `${personalChart.dasha.startDate} → ${personalChart.dasha.endDate}`,
+                  body: `${personalChart.dasha.remainingYears.toFixed(1)} years remaining in this phase.`,
+                  color: THEME.planetColors[personalChart.dasha.mahadasha] ?? THEME.colors.gold,
                   active: true,
                 },
               ].map((phase) => (

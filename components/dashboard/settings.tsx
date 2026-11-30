@@ -1,245 +1,134 @@
 'use client';
 
-import { motion } from 'framer-motion';
-import {
-  User, Bell, Globe, Palette, Trash2, Save, ChevronRight, LogOut
-} from 'lucide-react';
-import { useState } from 'react';
 import { useClerk, useUser } from '@clerk/nextjs';
+import { useState, type FormEvent } from 'react';
+import { ArrowRight, Database, Globe, LogOut, User } from 'lucide-react';
 import Link from 'next/link';
-import { loadBirthDetails, clearAll } from '../../lib/storage';
+import { clearAll } from '../../lib/storage';
+import { useSavedChart } from '../../lib/use-saved-chart';
 
-const fadeUp = (delay = 0) => ({
-  initial: { opacity: 0, y: 20 },
-  animate: { opacity: 1, y: 0 },
-  transition: { duration: 0.5, delay },
-});
-
-// ---------------------------------------------------------------------------
-// Section shell
-// ---------------------------------------------------------------------------
-function SettingsSection({
-  icon: Icon, title, children
-}: { icon: React.ElementType; title: string; children: React.ReactNode }) {
+function SettingsSection({ icon: Icon, title, children }: {
+  icon: typeof User;
+  title: string;
+  children: React.ReactNode;
+}) {
   return (
-    <motion.div
-      {...fadeUp(0.1)}
-      className="rounded-[24px] border border-white/10 bg-white/[0.04] p-6 backdrop-blur-xl"
-    >
-      <div className="mb-5 flex items-center gap-2.5">
-        <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-[#D4AF37]/15">
-          <Icon size={15} className="text-[#D4AF37]" />
-        </div>
-        <h3 className="font-display text-base font-semibold text-white">{title}</h3>
-      </div>
+    <section className="workspace-panel grid content-start gap-4 p-4 sm:p-6">
+      <h2 className="workspace-panel-heading"><Icon size={19} aria-hidden="true" /> {title}</h2>
       {children}
-    </motion.div>
+    </section>
   );
 }
 
-// ---------------------------------------------------------------------------
-// Input
-// ---------------------------------------------------------------------------
-function FormField({ label, children }: { label: string; children: React.ReactNode }) {
-  return (
-    <div className="flex flex-col gap-1.5">
-      <label className="text-xs font-semibold uppercase tracking-[0.15em] text-[#B8BCC8]">{label}</label>
-      {children}
-    </div>
-  );
-}
-
-const inputClass =
-  'w-full rounded-xl border border-white/10 bg-white/5 px-4 py-3 text-sm text-white placeholder-[#B8BCC8]/50 outline-none transition focus:border-[#D4AF37]/40 focus:ring-1 focus:ring-[#D4AF37]/20';
-
-// ---------------------------------------------------------------------------
-// Main Settings
-// ---------------------------------------------------------------------------
-export function SettingsPanel() {
-  const { user } = useUser();
-  const { signOut } = useClerk();
-
-  const birth = typeof window !== 'undefined' ? loadBirthDetails() : null;
-
-  const [name, setName] = useState(user?.firstName ?? '');
-  const [timezone, setTimezone] = useState('Asia/Kolkata');
-  const [language, setLanguage] = useState('en');
-  const [notifications, setNotifications] = useState(true);
+function ProfileForm({ user }: { user: NonNullable<ReturnType<typeof useUser>['user']> }) {
+  const [firstName, setFirstName] = useState(user.firstName ?? '');
+  const [lastName, setLastName] = useState(user.lastName ?? '');
   const [saving, setSaving] = useState(false);
-  const [saved, setSaved] = useState(false);
-  const [deleteConfirm, setDeleteConfirm] = useState(false);
+  const [feedback, setFeedback] = useState<{ message: string; error?: boolean } | null>(null);
+  const changed = firstName.trim() !== (user.firstName ?? '') || lastName.trim() !== (user.lastName ?? '');
 
-  const handleSave = async () => {
+  async function save(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (saving || !changed) return;
     setSaving(true);
-    await new Promise((r) => setTimeout(r, 800));
-    setSaving(false);
-    setSaved(true);
-    setTimeout(() => setSaved(false), 2500);
-  };
-
-  const handleDeleteAccount = () => {
-    if (deleteConfirm) {
-      clearAll();
-      signOut({ redirectUrl: '/' });
-    } else {
-      setDeleteConfirm(true);
-      setTimeout(() => setDeleteConfirm(false), 5000);
+    setFeedback(null);
+    try {
+      await user.update({ firstName: firstName.trim(), lastName: lastName.trim() });
+      setFirstName(firstName.trim());
+      setLastName(lastName.trim());
+      setFeedback({ message: 'Your profile is saved.' });
+    } catch {
+      setFeedback({ message: 'Your profile couldn’t be saved. Check your details and try again.', error: true });
+    } finally {
+      setSaving(false);
     }
-  };
+  }
 
   return (
-    <div className="mx-auto max-w-2xl space-y-5">
+    <form onSubmit={save} className="grid gap-4" aria-busy={saving}>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <label className="grid gap-2 text-sm font-medium">First name
+          <input className="astra-input" value={firstName} onChange={(event) => { setFeedback(null); setFirstName(event.target.value); }} autoComplete="given-name" maxLength={64} required disabled={saving} />
+        </label>
+        <label className="grid gap-2 text-sm font-medium">Last name
+          <input className="astra-input" value={lastName} onChange={(event) => { setFeedback(null); setLastName(event.target.value); }} autoComplete="family-name" maxLength={64} disabled={saving} />
+        </label>
+      </div>
+      <dl className="text-sm"><dt className="text-secondary">Account email</dt><dd className="mt-1 break-all">{user.primaryEmailAddress?.emailAddress ?? 'No primary email'}</dd></dl>
+      <button type="submit" className="astra-button" disabled={!changed || !firstName.trim() || saving}>{saving ? 'Saving…' : 'Save profile'}</button>
+      {feedback && <p className={feedback.error ? 'astra-form-error' : 'text-sm text-gold'} role={feedback.error ? 'alert' : 'status'}>{feedback.message}</p>}
+    </form>
+  );
+}
 
-      {/* Profile */}
+export function SettingsPanel() {
+  const { isLoaded, user } = useUser();
+  const { signOut } = useClerk();
+  const { state, retry } = useSavedChart();
+  const [confirmClear, setConfirmClear] = useState(false);
+  const [notice, setNotice] = useState('');
+  const birth = state.status === 'ready' ? state.data.birthDetails : null;
+
+  async function leave() {
+    try {
+      clearAll();
+      await signOut({ redirectUrl: '/' });
+    } catch {
+      setNotice('Couldn’t sign out. Please try again.');
+    }
+  }
+
+  return (
+    <div className="grid items-start gap-4 lg:grid-cols-2">
       <SettingsSection icon={User} title="Profile">
-        <div className="space-y-4">
-          <FormField label="Display Name">
-            <input
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              className={inputClass}
-              placeholder="Your name"
-            />
-          </FormField>
-          <FormField label="Email">
-            <input
-              value={user?.emailAddresses[0]?.emailAddress ?? ''}
-              disabled
-              className={`${inputClass} cursor-not-allowed opacity-50`}
-            />
-          </FormField>
-        </div>
+        {!isLoaded && <p className="astra-form-note" role="status">Loading your profile…</p>}
+        {user && <ProfileForm key={user.id} user={user} />}
       </SettingsSection>
 
-      {/* Birth Details */}
-      <SettingsSection icon={Globe} title="Birth Details">
-        {birth ? (
-          <div className="space-y-3">
-            <div className="grid grid-cols-2 gap-3">
-              <div className="rounded-xl bg-white/5 p-3">
-                <p className="text-[10px] uppercase tracking-wider text-[#B8BCC8]/60">Name</p>
-                <p className="text-sm font-semibold text-white">{birth.name}</p>
+      <SettingsSection icon={Globe} title="Birth details">
+        {state.status === 'loading' && <p className="astra-form-note" role="status">Loading birth details…</p>}
+        {state.status === 'error' && <div className="grid gap-3">
+          <p className="astra-form-error" role="alert">Your birth details couldn’t be loaded.</p>
+          <button type="button" className="astra-button astra-button-secondary" onClick={retry}>Try again</button>
+        </div>}
+        {birth && (
+          <dl className="grid gap-3 border-y border-white/10 py-4 text-sm sm:grid-cols-2">
+            {[
+              ['Name', birth.name],
+              ['Date', birth.date],
+              ['Time', birth.knownTime ? birth.time : 'Estimated (noon)'],
+              ['Birthplace', birth.displayPlace ?? birth.place],
+            ].map(([label, value]) => (
+              <div key={label}>
+                <dt className="text-secondary">{label}</dt>
+                <dd className="mt-1 break-words font-medium">{value}</dd>
               </div>
-              <div className="rounded-xl bg-white/5 p-3">
-                <p className="text-[10px] uppercase tracking-wider text-[#B8BCC8]/60">Date</p>
-                <p className="text-sm font-semibold text-white">{birth.date}</p>
-              </div>
-              <div className="rounded-xl bg-white/5 p-3">
-                <p className="text-[10px] uppercase tracking-wider text-[#B8BCC8]/60">Time</p>
-                <p className="text-sm font-semibold text-white">{birth.knownTime ? birth.time : 'Unknown'}</p>
-              </div>
-              <div className="rounded-xl bg-white/5 p-3">
-                <p className="text-[10px] uppercase tracking-wider text-[#B8BCC8]/60">Place</p>
-                <p className="text-sm font-semibold text-white truncate">{birth.displayPlace ?? birth.place}</p>
-              </div>
-            </div>
-            <Link
-              href="/birth-form?mode=update"
-              className="flex items-center justify-between rounded-xl border border-white/10 bg-white/5 px-4 py-3 text-sm text-[#B8BCC8] transition hover:border-white/20 hover:text-white"
-            >
-              <span>Update Birth Details</span>
-              <ChevronRight size={14} />
-            </Link>
-          </div>
-        ) : (
-          <Link
-            href="/birth-form"
-            className="flex items-center justify-between rounded-xl border border-[#D4AF37]/20 bg-[#D4AF37]/8 px-4 py-3 text-sm text-[#D4AF37] transition hover:bg-[#D4AF37]/15"
-          >
-            <span>Generate Your Birth Chart</span>
-            <ChevronRight size={14} />
+            ))}
+          </dl>
+        )}
+        {state.status === 'empty' && <p className="astra-form-note">Create a chart to manage the birth details saved to your account.</p>}
+        {(birth || state.status === 'empty') && (
+          <Link href={birth ? '/birth-form?mode=update' : '/birth-form'} className="astra-button astra-button-secondary">
+            {birth ? 'Update birth details' : 'Create a birth chart'} <ArrowRight size={16} aria-hidden="true" />
           </Link>
         )}
       </SettingsSection>
 
-      {/* Preferences */}
-      <SettingsSection icon={Palette} title="Preferences">
-        <div className="space-y-4">
-          <FormField label="Timezone">
-            <select
-              value={timezone}
-              onChange={(e) => setTimezone(e.target.value)}
-              className={`${inputClass} cursor-pointer`}
-            >
-              <option value="Asia/Kolkata">Asia/Kolkata (IST)</option>
-              <option value="America/New_York">America/New_York (EST)</option>
-              <option value="America/Los_Angeles">America/Los_Angeles (PST)</option>
-              <option value="Europe/London">Europe/London (GMT)</option>
-              <option value="Asia/Dubai">Asia/Dubai (GST)</option>
-              <option value="Asia/Singapore">Asia/Singapore (SGT)</option>
-            </select>
-          </FormField>
-          <FormField label="Language">
-            <select
-              value={language}
-              onChange={(e) => setLanguage(e.target.value)}
-              className={`${inputClass} cursor-pointer`}
-            >
-              <option value="en">English</option>
-              <option value="hi">Hindi</option>
-              <option value="ta">Tamil</option>
-              <option value="te">Telugu</option>
-            </select>
-          </FormField>
-        </div>
-      </SettingsSection>
-
-      {/* Notifications */}
-      <SettingsSection icon={Bell} title="Notifications">
-        <div className="flex items-center justify-between">
-          <div>
-            <p className="text-sm font-semibold text-white">Daily Cosmic Brief</p>
-            <p className="text-xs text-[#B8BCC8]">Receive your daily cosmic brief notification</p>
+      <SettingsSection icon={Database} title="This browser">
+        <p className="astra-form-note">Clear cached birth details, chart data, readings, and location lookups from this browser. You can still open the chart saved to your account.</p>
+        {confirmClear ? (
+          <div className="flex flex-wrap gap-2">
+            <button type="button" className="astra-button" onClick={() => { clearAll(); setConfirmClear(false); setNotice('Browser cache cleared.'); }}>Clear local data</button>
+            <button type="button" className="astra-button astra-button-secondary" onClick={() => setConfirmClear(false)}>Cancel</button>
           </div>
-          <button
-            onClick={() => setNotifications((n) => !n)}
-            className={`relative h-6 w-11 rounded-full transition-colors duration-300 ${notifications ? 'bg-[#D4AF37]' : 'bg-white/20'}`}
-          >
-            <span
-              className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow-sm transition-all duration-300 ${notifications ? 'left-5' : 'left-0.5'}`}
-            />
-          </button>
-        </div>
+        ) : <button type="button" className="astra-button astra-button-secondary" onClick={() => { setNotice(''); setConfirmClear(true); }}>Clear browser cache</button>}
       </SettingsSection>
 
-      {/* Save button */}
-      <motion.button
-        whileHover={{ scale: 1.01 }}
-        whileTap={{ scale: 0.99 }}
-        onClick={handleSave}
-        disabled={saving}
-        className="flex w-full items-center justify-center gap-2 rounded-2xl bg-[#D4AF37] py-3.5 text-sm font-bold text-black transition hover:bg-[#D4AF37]/90 disabled:opacity-60"
-      >
-        <Save size={15} />
-        {saving ? 'Saving...' : saved ? 'Saved ✓' : 'Save Changes'}
-      </motion.button>
-
-      {/* Sign out */}
-      <button
-        onClick={() => signOut({ redirectUrl: '/' })}
-        className="flex w-full items-center justify-center gap-2 rounded-2xl border border-white/10 bg-white/5 py-3 text-sm text-[#B8BCC8] transition hover:bg-white/10 hover:text-white"
-      >
-        <LogOut size={14} />
-        Sign Out
-      </button>
-
-      {/* Danger zone */}
-      <SettingsSection icon={Trash2} title="Danger Zone">
-        <p className="mb-4 text-xs text-[#B8BCC8]">
-          Deleting your account will permanently remove all your data including birth charts, chat history, and subscription.
-          This action cannot be undone.
-        </p>
-        <button
-          onClick={handleDeleteAccount}
-          className={`w-full rounded-xl px-4 py-3 text-sm font-semibold transition ${
-            deleteConfirm
-              ? 'border border-red-400/50 bg-red-400/20 text-red-300 hover:bg-red-400/30'
-              : 'border border-white/10 bg-white/5 text-[#B8BCC8] hover:border-red-400/30 hover:text-red-400'
-          }`}
-        >
-          {deleteConfirm ? '⚠️ Click again to permanently delete account' : 'Delete Account'}
-        </button>
+      <SettingsSection icon={LogOut} title="Account session">
+        <p className="astra-form-note">Sign out of Astra on this device.</p>
+        <button type="button" className="astra-button astra-button-secondary" onClick={() => void leave()}><LogOut size={16} aria-hidden="true" /> Sign out</button>
       </SettingsSection>
+      {notice && <p className="text-sm text-gold lg:col-span-2" role="status">{notice}</p>}
     </div>
   );
 }

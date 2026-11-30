@@ -32,6 +32,7 @@ export function AskAstraChat() {
   const [sessionId, setSessionId] = useState<string | null>(null);
   const [loadAttempt, setLoadAttempt] = useState(0);
   const transcript = useRef<HTMLDivElement>(null);
+  const viewerNearBottom = useRef(true);
   const editor = useRef<HTMLTextAreaElement>(null);
   const requestInFlight = useRef(false);
   const locked = error?.code === 'limit_reached';
@@ -40,7 +41,7 @@ export function AskAstraChat() {
     const controller = new AbortController();
     async function loadConversation() {
       try {
-        const res = await fetch('/api/ask', { signal: controller.signal, cache: 'no-store' });
+        const res = await fetch('/api/ask', { signal: AbortSignal.any([controller.signal, AbortSignal.timeout(15_000)]), cache: 'no-store' });
         const data = await res.json();
         if (!res.ok) {
           setError({ text: res.status === 401 ? 'Sign in to open your conversation.' : 'Your conversation could not be loaded.', code: res.status === 401 ? 'unauthorized' : undefined });
@@ -70,7 +71,7 @@ export function AskAstraChat() {
   }, [loadAttempt]);
 
   useEffect(() => {
-    if (transcript.current && (messages.length || pendingQuestion)) {
+    if (viewerNearBottom.current && transcript.current && (messages.length || pendingQuestion)) {
       transcript.current.scrollTop = transcript.current.scrollHeight;
     }
   }, [messages, pendingQuestion, sending]);
@@ -88,13 +89,17 @@ export function AskAstraChat() {
     requestInFlight.current = true;
     setError(null);
     setSending(true);
-    if (!replaceReplyId) setPendingQuestion(message);
+    if (!replaceReplyId) {
+      viewerNearBottom.current = true;
+      setPendingQuestion(message);
+    }
 
     try {
       const res = await fetch('/api/ask', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ message, sessionId, replaceReplyId }),
+        signal: AbortSignal.timeout(90_000),
       });
       const data = await res.json().catch(() => null);
       if (!res.ok || typeof data?.reply?.content !== 'string') {
@@ -171,11 +176,14 @@ export function AskAstraChat() {
         )}
       </header>
 
-      <div ref={transcript} className={styles.transcript}>
+      <div ref={transcript} className={styles.transcript} tabIndex={0} aria-label="Conversation transcript" onScroll={(event) => {
+        const { scrollTop, scrollHeight, clientHeight } = event.currentTarget;
+        viewerNearBottom.current = scrollHeight - scrollTop - clientHeight < 80;
+      }}>
         {status !== 'ready' || (!messages.length && !pendingQuestion) ? (
           <div className={styles.chatIntro}>
             <Sparkles size={28} aria-hidden="true" />
-            <h2>{status === 'missing' ? 'Start with your chart.' : 'What’s on your mind?'}</h2>
+            <h2>{status === "missing" ? "Start with your chart." : status === "failed" ? "Couldn’t open Ask Astra." : "What’s on your mind?"}</h2>
             {status === 'loading' && <p role="status">Loading your chart and conversation…</p>}
             {status === 'missing' && (
               <>

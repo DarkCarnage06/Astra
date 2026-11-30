@@ -1,79 +1,40 @@
 'use client';
 
-import { Sparkles, Menu } from 'lucide-react';
 import { UserButton } from '@clerk/nextjs';
+import { ArrowUpRight, Menu, Sparkles } from 'lucide-react';
 import { usePathname } from 'next/navigation';
 import Link from 'next/link';
+import { WORKSPACE_NAV } from './sidebar';
 
-const PAGE_TITLES: Record<string, string> = {
-  '/dashboard': 'Dashboard',
-  '/dashboard/chart': 'Birth Chart',
-  '/dashboard/timeline': 'Dasha Timeline',
-  '/dashboard/compatibility': 'Compatibility',
-  '/dashboard/settings': 'Settings',
-  '/dashboard/billing': 'Billing & Plans',
-  '/dashboard/panchang': "Today's Panchang",
-  '/dashboard/yogas': 'Yogas & Doshas',
-  '/dashboard/remedies': 'Remedies',
-  '/ask-astra': 'Ask Astra',
-};
-
-export function DashboardTopbar({ onOpenMobile }: { onOpenMobile?: () => void }) {
+export function DashboardTopbar({ onOpenMobile, mobileOpen }: { onOpenMobile: () => void; mobileOpen: boolean }) {
   const pathname = usePathname();
-  const title = PAGE_TITLES[pathname] ?? 'Dashboard';
+  const title = WORKSPACE_NAV.flatMap(({ links }) => links).find(({ href }) => href === pathname)?.label ?? 'Overview';
 
   return (
-    <header className="flex h-[calc(4rem+env(safe-area-inset-top,0px))] flex-shrink-0 items-center justify-between border-b border-white/10 bg-[#080a11] px-3 pt-[env(safe-area-inset-top,0px)] sm:px-6 md:bg-[#05060A]/90 md:backdrop-blur-xl">
-      {/* Left: Mobile hamburger + Page title */}
-      <div className="flex items-center gap-3">
-        {onOpenMobile && (
-          <button
-            type="button"
-            onClick={onOpenMobile}
-            className="flex h-11 w-11 items-center justify-center rounded-xl border border-white/10 bg-white/5 text-secondary transition hover:text-white hover:bg-white/10 md:hidden"
-            aria-label="Open navigation menu"
-          >
-            <Menu size={18} />
-          </button>
-        )}
-        <div className="flex items-center gap-2">
-          <span className="text-gold md:hidden">✦</span>
-          <h2 className="font-display text-base sm:text-lg font-semibold text-white truncate max-w-[180px] sm:max-w-none">
-            {title}
-          </h2>
-        </div>
+    <header className="workspace-topbar">
+      <div className="flex min-w-0 items-center gap-3">
+        <button
+          type="button"
+          onClick={onOpenMobile}
+          className="workspace-icon-button workspace-mobile-trigger"
+          aria-label="Open navigation"
+          aria-haspopup="dialog"
+          aria-expanded={mobileOpen}
+          aria-controls="workspace-menu"
+        >
+          <Menu size={20} aria-hidden="true" />
+        </button>
+        <span className="truncate text-sm font-medium text-text">{title}</span>
       </div>
-
-      {/* Right actions */}
-      <div className="flex items-center gap-2 sm:gap-3">
-        {/* Launch status pill */}
-        <div className="hidden lg:flex items-center gap-1.5 rounded-full border border-gold/25 bg-gold/10 px-3 py-1 text-[11px] font-semibold text-gold">
-          <span>✦</span> All Features Free
-        </div>
-
-        {/* Ask Astra shortcut */}
+      <div className="flex shrink-0 items-center gap-3 sm:gap-5">
         {pathname !== '/ask-astra' && (
-          <Link
-            href="/ask-astra"
-            className="hidden sm:flex items-center gap-2 rounded-full border border-[#D4AF37]/20 bg-[#D4AF37]/8 px-3 py-1.5 text-xs font-semibold text-[#D4AF37] transition hover:bg-[#D4AF37]/15"
-          >
-            <Sparkles size={12} />
-            Ask Astra
+          <Link href="/ask-astra" className="workspace-ask-link">
+            <Sparkles size={15} aria-hidden="true" />
+            <span>Ask Astra</span>
+            <ArrowUpRight size={13} className="hidden sm:block" aria-hidden="true" />
           </Link>
         )}
-
-        {/* Clerk user button */}
-        <UserButton
-          appearance={{
-            elements: {
-              avatarBox: 'h-8 w-8 ring-2 ring-[#D4AF37]/30',
-              userButtonPopoverCard: 'bg-[#0A0B10] border border-white/10',
-              userButtonPopoverActionButton: 'text-white hover:bg-white/5',
-              userButtonPopoverActionButtonText: 'text-white',
-              userButtonPopoverFooter: 'border-white/10',
-            },
-          }}
-        />
+        <UserButton appearance={{ elements: { avatarBox: 'h-9 w-9' } }} />
       </div>
     </header>
   );

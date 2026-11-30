@@ -1,13 +1,12 @@
 'use client';
 
-import { useState, useEffect, useTransition } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
+import { useState, useMemo } from 'react';
+import { motion } from 'framer-motion';
 import {
   Sun,
   Moon,
   Sparkles,
   Compass,
-  Clock,
   ShieldAlert,
   Award,
   ChevronLeft,
@@ -15,139 +14,59 @@ import {
   Calendar,
   CheckCircle2,
   AlertTriangle,
-  RotateCw,
-  Flame,
 } from 'lucide-react';
 import type { PanchangData } from '../../lib/astrology/panchangEngine';
 import { calculatePanchang } from '../../lib/astrology/panchangEngine';
-import { loadBirthDetails } from '../../lib/storage';
+import { useSavedChart } from '../../lib/use-saved-chart';
+import { WorkspaceHeading } from './workspace-page';
 
 export default function PanchangDashboard() {
-  const [selectedDate, setSelectedDate] = useState<Date>(new Date());
-  const [panchang, setPanchang] = useState<PanchangData | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [isPending, startTransition] = useTransition();
-
-  const loadDataForDate = (date: Date) => {
-    setLoading(true);
-    startTransition(() => {
-      try {
-        const storedBirth = loadBirthDetails();
-        const lat = storedBirth?.latitude ?? 28.6139;
-        const lon = storedBirth?.longitude ?? 77.2090;
-        const tz = storedBirth?.timezone ?? 'Asia/Kolkata';
-        const city = storedBirth?.displayPlace ?? storedBirth?.place ?? 'New Delhi';
-
-        const data = calculatePanchang(date, lat, lon, tz, city);
-        setPanchang(data);
-      } catch (err) {
-        console.error('Failed to calculate panchang:', err);
-      } finally {
-        setLoading(false);
-      }
-    });
-  };
-
-  useEffect(() => {
-    loadDataForDate(selectedDate);
-  }, [selectedDate]);
-
-  const handleDayOffset = (offset: number) => {
-    const next = new Date(selectedDate);
-    next.setDate(next.getDate() + offset);
-    setSelectedDate(next);
-  };
-
-  const isToday =
-    selectedDate.toDateString() === new Date().toDateString();
+  const { state } = useSavedChart();
+  const [dayOffset, setDayOffset] = useState(0);
+  const birth = state.status === 'ready' ? state.data.birthDetails : null;
+  const selectedDate = useMemo(() => {
+    const date = new Date();
+    date.setDate(date.getDate() + dayOffset);
+    return date;
+  }, [dayOffset]);
+  const dateLabel = state.status === 'loading' ? '' : new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', year: 'numeric' }).format(selectedDate);
+  const panchang = useMemo<PanchangData | null>(() => {
+    try {
+      return calculatePanchang(selectedDate, birth?.latitude, birth?.longitude, birth?.timezone, birth?.displayPlace ?? birth?.place);
+    } catch {
+      return null;
+    }
+  }, [birth, selectedDate]);
 
   return (
-    <div className="mx-auto max-w-7xl px-6 pb-24 pt-8 lg:px-8">
-      {/* Header */}
-      <motion.div
-        initial={{ opacity: 0, y: 15 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.5 }}
-        className="mb-8 flex flex-col md:flex-row md:items-end justify-between gap-6"
-      >
-        <div>
-          <p className="text-[11px] font-semibold uppercase tracking-[0.25em] text-gold mb-3">
-            Vedic Ephemeris &amp; Cosmic Rhythm
-          </p>
-          <h1 className="font-display text-4xl font-medium tracking-tight text-text sm:text-5xl">
-            Today&apos;s Panchang
-          </h1>
-          <p className="mt-3 text-[14px] text-secondary leading-relaxed max-w-2xl">
-            The 5 limbs of time (Tithi, Nakshatra, Yoga, Karana, Vaar) calculated with high precision
-            for {panchang?.cityName ?? 'your location'}. Discover auspicious muhurtas and cosmic daily guidance.
-          </p>
-        </div>
-
-        {/* Date Selector Navigation */}
-        <div className="flex items-center gap-2 bg-surface border border-white/5 p-1.5 rounded-2xl shadow-premium-card">
-          <button
-            onClick={() => handleDayOffset(-1)}
-            aria-label="Previous day"
-            className="flex h-9 w-9 items-center justify-center rounded-xl text-secondary transition hover:bg-white/5 hover:text-text"
-          >
-            <ChevronLeft size={16} />
-          </button>
-
-          <button
-            onClick={() => setSelectedDate(new Date())}
-            className={`px-4 py-1.5 text-xs font-semibold uppercase tracking-wider rounded-xl transition ${
-              isToday
-                ? 'bg-gold text-black shadow-goldGlow'
-                : 'text-secondary hover:text-text hover:bg-white/5'
-            }`}
-          >
-            Today
-          </button>
-
-          <button
-            onClick={() => handleDayOffset(1)}
-            aria-label="Next day"
-            className="flex h-9 w-9 items-center justify-center rounded-xl text-secondary transition hover:bg-white/5 hover:text-text"
-          >
-            <ChevronRight size={16} />
-          </button>
-
-          <div className="h-4 w-[1px] bg-white/10 mx-1" />
-
-          <div className="flex items-center gap-2 px-3 py-1 text-xs text-text font-medium">
-            <Calendar size={13} className="text-gold" />
-            <span>
-              {selectedDate.toLocaleDateString('en-US', {
-                month: 'short',
-                day: 'numeric',
-                year: 'numeric',
-              })}
-            </span>
+    <div className="workspace-page">
+      <WorkspaceHeading
+        title="Daily Panchang"
+        icon={Calendar}
+        description={panchang ? 'Explore the five limbs of Vedic time and daily Muhurtas for ' + panchang.cityName + '.' : 'Explore the five limbs of Vedic time and daily Muhurtas.'}
+        action={
+          <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Panchang date">
+            <button type="button" className="workspace-icon-button" aria-label="Previous day" onClick={() => setDayOffset((offset) => offset - 1)}><ChevronLeft size={18} aria-hidden="true" /></button>
+            <button type="button" className="astra-button astra-button-secondary" aria-pressed={dayOffset === 0} onClick={() => setDayOffset(0)}>Today</button>
+            <button type="button" className="workspace-icon-button" aria-label="Next day" onClick={() => setDayOffset((offset) => offset + 1)}><ChevronRight size={18} aria-hidden="true" /></button>
+            <span className="whitespace-nowrap px-1 text-sm text-secondary" role="status">{dateLabel}</span>
           </div>
-        </div>
-      </motion.div>
-
-      {/* Loading State */}
-      {loading || !panchang ? (
-        <div className="flex min-h-[400px] flex-col items-center justify-center gap-4">
-          <motion.div animate={{ rotate: 360 }} transition={{ duration: 1.2, repeat: Infinity, ease: 'linear' }}>
-            <RotateCw size={28} className="text-gold" />
-          </motion.div>
-          <p className="text-xs uppercase tracking-widest text-secondary">Computing Vedic Panchang...</p>
-        </div>
+        }
+      />
+      {state.status === 'loading' ? (
+        <p className="workspace-panel p-5 text-sm text-secondary" role="status">Loading today’s Panchang…</p>
+      ) : !panchang ? (
+        <p className="workspace-panel p-5 text-sm text-secondary" role="alert">The Panchang couldn’t be calculated for this date. Try another day.</p>
       ) : (
         <div className="space-y-8">
           {/* Quick Overview Hero Strip */}
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 min-[1350px]:grid-cols-5">
             {/* 1. TITHI */}
             <motion.div
-              initial={{ opacity: 0, y: 15 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ delay: 0.05 }}
-              className="relative overflow-hidden rounded-[22px] border border-white/5 bg-surface p-6 shadow-premium-card"
+              className="relative overflow-hidden workspace-panel p-4 sm:p-6"
             >
               <div className="flex items-center justify-between mb-3">
-                <span className="text-[10px] font-bold uppercase tracking-[0.2em] text-gold">1. Tithi</span>
+                <span className="text-[10px] font-bold uppercase tracking-[0.2em] text-gold">Tithi</span>
                 <span className={`px-2 py-0.5 rounded-full text-[10px] font-semibold uppercase tracking-wider ${
                   panchang.tithi.paksha === 'Shukla'
                     ? 'bg-amber-400/10 text-amber-300 border border-amber-400/20'
@@ -166,13 +85,10 @@ export default function PanchangDashboard() {
 
             {/* 2. NAKSHATRA */}
             <motion.div
-              initial={{ opacity: 0, y: 15 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ delay: 0.1 }}
-              className="relative overflow-hidden rounded-[22px] border border-white/5 bg-surface p-6 shadow-premium-card"
+              className="relative overflow-hidden workspace-panel p-4 sm:p-6"
             >
               <div className="flex items-center justify-between mb-3">
-                <span className="text-[10px] font-bold uppercase tracking-[0.2em] text-blue-400">2. Nakshatra</span>
+                <span className="text-[10px] font-bold uppercase tracking-[0.2em] text-blue-400">Nakshatra</span>
                 <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold uppercase tracking-wider bg-blue-500/10 text-blue-300 border border-blue-500/20">
                   Pada {panchang.nakshatra.pada}
                 </span>
@@ -187,13 +103,10 @@ export default function PanchangDashboard() {
 
             {/* 3. YOGA */}
             <motion.div
-              initial={{ opacity: 0, y: 15 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ delay: 0.15 }}
-              className="relative overflow-hidden rounded-[22px] border border-white/5 bg-surface p-6 shadow-premium-card"
+              className="relative overflow-hidden workspace-panel p-4 sm:p-6"
             >
               <div className="flex items-center justify-between mb-3">
-                <span className="text-[10px] font-bold uppercase tracking-[0.2em] text-emerald-400">3. Yoga</span>
+                <span className="text-[10px] font-bold uppercase tracking-[0.2em] text-emerald-400">Yoga</span>
                 <span className={`px-2 py-0.5 rounded-full text-[10px] font-semibold uppercase tracking-wider ${
                   panchang.yoga.isAuspicious
                     ? 'bg-emerald-500/10 text-emerald-300 border border-emerald-500/20'
@@ -212,13 +125,10 @@ export default function PanchangDashboard() {
 
             {/* 4. KARANA */}
             <motion.div
-              initial={{ opacity: 0, y: 15 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ delay: 0.2 }}
-              className="relative overflow-hidden rounded-[22px] border border-white/5 bg-surface p-6 shadow-premium-card"
+              className="relative overflow-hidden workspace-panel p-4 sm:p-6"
             >
               <div className="flex items-center justify-between mb-3">
-                <span className="text-[10px] font-bold uppercase tracking-[0.2em] text-purple-400">4. Karana</span>
+                <span className="text-[10px] font-bold uppercase tracking-[0.2em] text-purple-400">Karana</span>
                 {panchang.karana.isVishti ? (
                   <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold uppercase tracking-wider bg-rose-500/20 text-rose-300 border border-rose-500/30">
                     Bhadra
@@ -239,13 +149,10 @@ export default function PanchangDashboard() {
 
             {/* 5. VAAR */}
             <motion.div
-              initial={{ opacity: 0, y: 15 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ delay: 0.25 }}
-              className="relative overflow-hidden rounded-[22px] border border-white/5 bg-surface p-6 shadow-premium-card"
+              className="relative overflow-hidden workspace-panel p-4 sm:p-6"
             >
               <div className="flex items-center justify-between mb-3">
-                <span className="text-[10px] font-bold uppercase tracking-[0.2em] text-gold">5. Vaar</span>
+                <span className="text-[10px] font-bold uppercase tracking-[0.2em] text-gold">Vaar</span>
                 <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold uppercase tracking-wider bg-white/5 text-secondary border border-white/10">
                   {panchang.vaar.english}
                 </span>
@@ -428,10 +335,7 @@ export default function PanchangDashboard() {
 
           {/* Daily Guidance & Actionable Advice */}
           <motion.div
-            initial={{ opacity: 0, y: 15 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ delay: 0.4 }}
-            className="rounded-[24px] border border-white/5 bg-surface p-8 shadow-premium-card"
+            className="workspace-panel p-4 sm:p-6"
           >
             <div className="flex items-center gap-3 mb-6">
               <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-gold/10 text-gold">
@@ -477,7 +381,7 @@ export default function PanchangDashboard() {
               </div>
             </div>
 
-            <div className="mt-6 pt-5 border-t border-white/5 flex items-center justify-between text-xs text-secondary">
+            <div className="mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-white/10 pt-5 text-xs text-secondary">
               <span className="italic">&ldquo;{panchang.dailyGuidance.affirmation}&rdquo;</span>
               <span className="text-[10px] font-mono opacity-60">Lahiri Ayanamsa: {panchang.ayanamsa}°</span>
             </div>

@@ -1,12 +1,12 @@
 'use client';
 
-import { motion, AnimatePresence } from 'framer-motion';
 import Link from 'next/link';
-import { X, Sun, Moon, Zap, Gem, FlameKindling, Globe2, Compass, Star } from 'lucide-react';
-import { useState, useEffect, useCallback } from 'react';
-import { loadChartResponse } from '../../lib/storage';
+import { X, ArrowUpRight, ScanLine, Sun, Moon, Zap, Gem, FlameKindling, Globe2, Compass, Star } from 'lucide-react';
+import { useState, useEffect, useRef } from 'react';
+import { useSavedChart } from '../../lib/use-saved-chart';
+import { ChartState, WorkspaceHeading } from './workspace-page';
 import { THEME } from '../../config/theme';
-import type { PlanetInfo, ChartResponse } from '../../lib/types/chart';
+import type { PlanetInfo } from '../../lib/types/chart';
 
 type ChartMode = 'birth' | 'navamsa' | 'transit';
 type ChartPoint = { name: string; sign: string; house: number; degree?: number; retrograde?: boolean };
@@ -99,80 +99,30 @@ const PLANET_ICONS: Record<string, IconComponent> = {
 
 interface PlanetCardProps {
   planet: PlanetInfo;
-  index: number;
   onClick: (planet: PlanetInfo) => void;
 }
 
-function PlanetCard({ planet, index, onClick }: PlanetCardProps) {
+function PlanetCard({ planet, onClick }: PlanetCardProps) {
   const Icon = PLANET_ICONS[planet.name] ?? Star;
   const color =
     (THEME.planetColors as Record<string, string>)[planet.name] ?? '#D4AF37';
   const insight = getPlanetInsight(planet);
 
   return (
-    <motion.div
-      initial={{ opacity: 0, y: 24 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.45, delay: index * 0.05, ease: 'easeOut' }}
-      whileHover={{ y: -4, scale: 1.02 }}
-      onClick={() => onClick(planet)}
-      className="relative cursor-pointer rounded-[24px] border border-white/5 bg-surface p-6 shadow-premium-card transition-all duration-300 hover:border-gold/30 hover:bg-surface-hover"
-      style={{
-        boxShadow: `0 0 0 0 ${color}00`,
-      }}
-    >
-      {/* Glow ring on hover via pseudo — implemented with a motion overlay */}
-      <div
-        className="pointer-events-none absolute inset-0 rounded-[24px] opacity-0 transition-opacity duration-300 hover:opacity-100"
-        style={{ boxShadow: `0 0 32px 0 ${color}30` }}
-      />
-
-      {/* Header row */}
-      <div className="mb-3 flex items-center gap-3">
-        {/* Icon bubble */}
-        <div
-          className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full"
-          style={{
-            background: `${color}22`,
-            boxShadow: `0 0 16px 0 ${color}55`,
-          }}
-        >
-          <Icon size={18} style={{ color }} />
-        </div>
-
-        {/* Name + retrograde */}
-        <div>
-          <h3 className="flex items-center gap-1.5 text-sm font-semibold text-white">
-            {planet.name}
-            {planet.retrograde && (
-              <span className="text-amber-400 text-xs font-bold">℞</span>
-            )}
-          </h3>
-          {/* Sign */}
-          <p
-            className="text-xs font-medium"
-            style={{ color: '#D4AF37' }}
-          >
-            {planet.sign}
-          </p>
-        </div>
-      </div>
-
-      {/* House + Degree row */}
-      <div className="mb-3 flex items-center justify-between">
-        <span className="rounded-full border border-white/10 bg-white/5 px-2.5 py-0.5 text-xs text-white/60">
-          {ordinal(planet.house)} House
+    <button type="button" onClick={() => onClick(planet)} aria-haspopup="dialog" className="workspace-panel group grid w-full gap-3 p-4 text-left transition-colors hover:bg-surface-hover sm:p-5">
+      <span className="flex items-center gap-3">
+        <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg" style={{ background: color + "20" }}><Icon size={18} style={{ color }} aria-hidden="true" /></span>
+        <span className="min-w-0 flex-1">
+          <span className="block text-sm font-semibold text-text">{planet.name}{planet.retrograde ? " (retrograde)" : ""}</span>
+          <span className="block text-xs text-gold">{planet.sign}</span>
         </span>
-        <span className="font-mono text-xs text-white/50">
-          {planet.degree.toFixed(2)}°
-        </span>
-      </div>
-
-      {/* Short insight */}
-      <p className="text-xs leading-relaxed text-white/50 line-clamp-2">
-        {insight.short}
-      </p>
-    </motion.div>
+        <ArrowUpRight size={15} className="shrink-0 text-secondary group-hover:text-gold" aria-hidden="true" />
+      </span>
+      <span className="flex justify-between gap-3 border-t border-white/10 pt-3 text-xs text-secondary">
+        <span>{ordinal(planet.house)} house</span><span className="tabular-nums">{planet.degree.toFixed(2)}°</span>
+      </span>
+      <span className="text-xs leading-relaxed text-secondary">{insight.short}</span>
+    </button>
   );
 }
 
@@ -184,45 +134,17 @@ interface ModalProps {
 }
 
 function PlanetModal({ planet, onClose }: ModalProps) {
+  const dialog = useRef<HTMLDialogElement>(null);
   useEffect(() => {
-    const handleKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
-    window.addEventListener('keydown', handleKey);
-    return () => window.removeEventListener('keydown', handleKey);
-  }, [onClose]);
+    const element = dialog.current;
+    if (planet && !element?.open) element?.showModal();
+    if (!planet && element?.open) element.close();
+  }, [planet]);
 
   return (
-    <AnimatePresence>
-      {planet && (
-        <>
-          {/* Backdrop */}
-          <motion.div
-            key="backdrop"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.2 }}
-            className="fixed inset-0 z-40 bg-black/60 backdrop-blur-sm"
-            onClick={onClose}
-          />
-
-          {/* Modal card */}
-          <motion.div
-            key="modal"
-            initial={{ opacity: 0, scale: 0.92, y: 24 }}
-            animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.92, y: 24 }}
-            transition={{ duration: 0.3, ease: [0.16, 1, 0.3, 1] }}
-            className="fixed inset-0 z-50 flex items-center justify-center p-4"
-            aria-modal="true"
-            role="dialog"
-          >
-            <ModalContent planet={planet} onClose={onClose} />
-          </motion.div>
-        </>
-      )}
-    </AnimatePresence>
+    <dialog ref={dialog} className="workspace-detail-dialog" aria-labelledby="planet-title" onClose={onClose} onClick={(event) => { if (event.target === event.currentTarget) onClose(); }}>
+      {planet && <ModalContent planet={planet} onClose={onClose} />}
+    </dialog>
   );
 }
 
@@ -234,15 +156,14 @@ function ModalContent({ planet, onClose }: { planet: PlanetInfo; onClose: () => 
 
   return (
     <div
-      className="relative w-full max-w-lg rounded-[32px] border border-white/5 bg-background p-8 shadow-[0_0_60px_rgba(212,175,55,0.15)] backdrop-blur-3xl"
-      style={{ boxShadow: `0 0 80px 0 ${color}20, 0 32px 64px -16px rgba(0,0,0,0.8)` }}
-      onClick={(e) => e.stopPropagation()}
+      className="relative w-full p-5 sm:p-7"
     >
       {/* Close button */}
       <button
+        type="button"
         onClick={onClose}
-        className="absolute right-5 top-5 flex h-8 w-8 items-center justify-center rounded-full border border-white/10 bg-white/5 text-white/50 transition-colors hover:border-white/20 hover:text-white"
-        aria-label="Close modal"
+        className="workspace-icon-button absolute right-4 top-4"
+        aria-label="Close planetary details"
       >
         <X size={14} />
       </button>
@@ -260,7 +181,7 @@ function ModalContent({ planet, onClose }: { planet: PlanetInfo; onClose: () => 
         </div>
 
         <div>
-          <h2 className="flex items-center justify-center gap-2 text-2xl font-bold text-white">
+          <h2 id="planet-title" className="flex items-center justify-center gap-2 text-2xl font-bold text-white">
             {planet.name}
             {planet.retrograde && (
               <span className="text-amber-400 text-lg font-bold">℞</span>
@@ -302,142 +223,80 @@ function ModalContent({ planet, onClose }: { planet: PlanetInfo; onClose: () => 
       </p>
 
       {/* CTA */}
-      <a
-        href="/ask-astra"
-        className="flex w-full items-center justify-center gap-2 rounded-[16px] py-4 text-sm font-semibold text-black bg-gold shadow-goldGlow transition-all hover:bg-gold-muted hover:scale-[1.02]"
-      >
-        Discuss with Astra
-        <span className="text-base">→</span>
-      </a>
+      <Link href="/ask-astra" className="astra-button">Discuss with Astra <ArrowUpRight size={16} aria-hidden="true" /></Link>
     </div>
   );
 }
 
-// ─── Empty State ──────────────────────────────────────────────────────────────
-
-function EmptyState() {
-  return (
-    <motion.div
-      initial={{ opacity: 0, y: 16 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.5 }}
-      className="flex min-h-[60vh] flex-col items-center justify-center gap-6 text-center"
-    >
-      <div className="flex h-20 w-20 items-center justify-center rounded-full border border-white/10 bg-white/[0.04]">
-        <Star size={32} style={{ color: '#D4AF37' }} />
-      </div>
-      <div>
-        <h2 className="mb-2 text-xl font-semibold text-white">No Chart Found</h2>
-        <p className="text-sm text-white/50">Generate your birth chart first to see planetary positions.</p>
-      </div>
-      <Link
-        href="/birth-form"
-        className="rounded-[16px] px-6 py-3.5 text-sm font-semibold text-black bg-gold shadow-goldGlow transition-all hover:bg-gold-muted hover:scale-[1.02]"
-      >
-        Generate Birth Chart →
-      </Link>
-    </motion.div>
-  );
-}
-
-// ─── Main Component ───────────────────────────────────────────────────────────
-
 export function PlanetDashboard() {
-  const [chartResponse, setChartResponse] = useState<ChartResponse | null>(null);
-  const [selectedPlanet, setSelectedPlanet] = useState<PlanetInfo | null>(null);
-  const [mounted, setMounted] = useState(false);
+  const { state, retry } = useSavedChart();
   const [chartMode, setChartMode] = useState<ChartMode>('birth');
+  const [selectedPlanet, setSelectedPlanet] = useState<PlanetInfo | null>(null);
   const [transitPlanets, setTransitPlanets] = useState<ChartPoint[] | null>(null);
   const [transitError, setTransitError] = useState(false);
+  const [transitAttempt, setTransitAttempt] = useState(0);
+  const chartResponse = state.status === 'ready' ? state.data.chart : null;
+  const ascendant = chartResponse?.ascendant;
+  const nakshatra = chartResponse?.nakshatra;
+  const ascendantSign = ascendant?.sign;
 
   useEffect(() => {
-    setMounted(true);
-    const savedChart = loadChartResponse();
-    setChartResponse(savedChart);
-    fetch('/api/transits').then(async (response) => {
-      if (!response.ok) throw new Error('Transit request failed');
-      const data = await response.json();
-      setTransitPlanets(data.planets.map((p: { name: string; sign: string; longitude: number; retrograde: boolean }) => ({
-        name: p.name, sign: p.sign, degree: p.longitude % 30, longitude: p.longitude, retrograde: p.retrograde,
-        house: ((SIGNS.indexOf(p.sign) - SIGNS.indexOf(savedChart?.ascendant.sign ?? 'Aries') + 12) % 12) + 1,
-      })));
-    }).catch(() => setTransitError(true));
-  }, []);
-
-  const closeModal = useCallback(() => setSelectedPlanet(null), []);
-
-  if (!mounted) return null;
-
-  const planets: PlanetInfo[] = chartResponse?.planets ?? [];
-  const hasData = planets.length > 0;
-
-  const ascendant = chartResponse?.ascendant ?? null;
-  const nakshatra = chartResponse?.nakshatra ?? null;
-
-  if (!hasData) return <EmptyState />;
+    if (chartMode !== 'transit' || !ascendantSign || transitPlanets) return;
+    const controller = new AbortController();
+    async function loadTransits(sign: string) {
+      setTransitError(false);
+      try {
+        const response = await fetch('/api/transits', { signal: AbortSignal.any([controller.signal, AbortSignal.timeout(12_000)]) });
+        if (!response.ok) throw new Error('Transit request failed');
+        const data = await response.json() as { planets: { name: string; sign: string; longitude: number; retrograde: boolean }[] };
+        if (controller.signal.aborted) return;
+        setTransitPlanets(data.planets.map((planet) => ({
+          ...planet, degree: planet.longitude % 30,
+          house: ((SIGNS.indexOf(planet.sign) - SIGNS.indexOf(sign) + 12) % 12) + 1,
+        })));
+      } catch {
+        if (!controller.signal.aborted) setTransitError(true);
+      }
+    }
+    void loadTransits(ascendantSign);
+    return () => controller.abort();
+  }, [chartMode, ascendantSign, transitAttempt, transitPlanets]);
 
   return (
-    <div className="mx-auto max-w-6xl">
-      {/* ── Header ── */}
-      <motion.div
-        initial={{ opacity: 0, y: -12 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.5 }}
-        className="mb-8"
-      >
-        <h1 className="mb-1 text-3xl font-bold tracking-tight text-white">
-          Planetary Positions
-        </h1>
-        {(ascendant || nakshatra) && (
-          <p className="text-sm text-white/50">
-            {ascendant && (
-              <span>
-                Ascendant:{' '}
-                <span style={{ color: '#D4AF37' }} className="font-medium">
-                  {ascendant.sign} ({ascendant.degree.toFixed(1)}°)
-                </span>
-              </span>
-            )}
-            {ascendant && nakshatra && <span className="mx-2 text-white/20">·</span>}
-            {nakshatra && (
-              <span>
-                Nakshatra:{' '}
-                <span style={{ color: '#D4AF37' }} className="font-medium">
-                  {nakshatra.name} (Pada {nakshatra.pada})
-                </span>
-              </span>
-            )}
-          </p>
-        )}
-      </motion.div>
-
-      <section className="mb-8 rounded-[24px] border border-white/5 bg-surface p-5 shadow-premium-card">
+    <div className="workspace-page">
+      <WorkspaceHeading title="Planetary positions" icon={ScanLine} description={ascendant && nakshatra ?
+        <>Ascendant {ascendant.sign} ({ascendant.degree.toFixed(1)}°) · {nakshatra.name} Nakshatra, Pada {nakshatra.pada}</> :
+        "Explore the planets, signs, and houses in your Vedic birth chart."} />
+      {state.status !== 'ready' ? (
+        <ChartState status={state.status} onRetry={retry} title="Start with your birth chart" description="Create a chart to explore your planetary positions." />
+      ) : <>
+      <section className="workspace-panel mb-6 p-4 sm:p-5">
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
           <div><h2 className="text-lg font-semibold text-white">Your Vedic Charts</h2><p className="text-xs text-white/45">North Indian format · whole sign houses</p></div>
-          <div className="flex flex-wrap gap-2" role="tablist" aria-label="Chart type">
-            {([{ id: 'birth', label: 'Birth (D1)' }, { id: 'navamsa', label: 'Navamsa (D9)' }, { id: 'transit', label: 'Transit' }] as const).map((tab) => <button key={tab.id} role="tab" aria-selected={chartMode === tab.id} onClick={() => setChartMode(tab.id)} className={`rounded-full border px-4 py-2 text-xs transition ${chartMode === tab.id ? 'border-gold/50 bg-gold/10 text-gold' : 'border-white/10 text-white/55 hover:text-white'}`}>{tab.label}</button>)}
+          <div className="flex flex-wrap gap-2" role="group" aria-label="Chart type">
+            {([{ id: 'birth', label: 'Birth (D1)' }, { id: 'navamsa', label: 'Navamsa (D9)' }, { id: 'transit', label: 'Transit' }] as const).map((tab) => <button key={tab.id} type="button" aria-pressed={chartMode === tab.id} onClick={() => setChartMode(tab.id)} className={`rounded-lg border px-3 py-2.5 text-xs transition ${chartMode === tab.id ? 'border-gold/50 bg-gold/10 text-gold' : 'border-white/10 text-white/55 hover:text-white'}`}>{tab.label}</button>)}
           </div>
         </div>
         {chartMode === 'birth' && chartResponse && <NorthIndianChart title="Rashi · Birth Chart (D1)" ascendantSign={chartResponse.ascendant.sign} points={chartResponse.planets.map((p) => ({ name: p.name, sign: p.sign, house: p.house, degree: p.degree, retrograde: p.retrograde }))} />}
         {chartMode === 'navamsa' && chartResponse && <NorthIndianChart title="Navamsa Chart (D9)" ascendantSign={navamsaSign(chartResponse.ascendant.longitude)} points={chartResponse.planets.map((p) => { const longitude = (p.longitude * 9) % 360; const sign = navamsaSign(p.longitude); const house = ((SIGNS.indexOf(sign) - SIGNS.indexOf(navamsaSign(chartResponse.ascendant.longitude)) + 12) % 12) + 1; return { name: p.name, sign, house, degree: longitude % 30, retrograde: p.retrograde }; })} />}
         {chartMode === 'transit' && transitPlanets && <NorthIndianChart title="Current Sidereal Transits · Houses from your Ascendant" ascendantSign={chartResponse?.ascendant.sign ?? 'Aries'} points={transitPlanets} />}
-        {chartMode === 'transit' && !transitPlanets && <p className="rounded-xl bg-white/5 p-4 text-sm text-white/60">{transitError ? 'Transit positions could not be loaded. Please try again shortly.' : 'Loading current transit positions…'}</p>}
+        {chartMode === 'transit' && !transitPlanets && <div className="rounded-xl bg-white/5 p-4 text-sm text-secondary" role={transitError ? "alert" : "status"}>{transitError ? <>Transit positions couldn’t be loaded. <button type="button" className="ml-2 text-gold underline" onClick={() => setTransitAttempt((attempt) => attempt + 1)}>Try again</button></> : "Loading current transit positions…"}</div>}
       </section>
 
       {/* ── Planet Grid ── */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        {planets.map((planet, i) => (
+        {state.data.chart.planets.map((planet) => (
           <PlanetCard
             key={planet.name}
             planet={planet}
-            index={i}
             onClick={setSelectedPlanet}
           />
         ))}
       </div>
 
       {/* ── Modal ── */}
-      <PlanetModal planet={selectedPlanet} onClose={closeModal} />
+      <PlanetModal planet={selectedPlanet} onClose={() => setSelectedPlanet(null)} />
+      </>}
     </div>
   );
 }
