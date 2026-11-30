@@ -9,20 +9,22 @@ import {
   Users,
   Star,
   Sparkles,
-  MapPin,
   Calendar,
   Clock,
   ChevronRight,
   AlertCircle,
   RefreshCw,
 } from 'lucide-react';
-import { useEffect, useState } from 'react';
-import { loadBirthDetails, loadChartResponse } from '../../lib/storage';
-import { LocationAutocomplete, type LocationResult } from '../birth-form/location-autocomplete';
+import { useState } from 'react';
+import { useSavedChart } from '../../lib/use-saved-chart';
+import { geocodePlace } from '../../lib/api/geocode';
+import { generateChart } from '../../lib/api/chart';
+import { validateDate, validateTime, validatePlace } from '../../lib/validators/birthData';
+import { BirthplaceField } from '../birth-form/birthplace-field';
+import { ChartState, WorkspaceHeading } from './workspace-page';
 import { THEME } from '../../config/theme';
 import type { ChartResponse, GeocodeResponse } from '../../lib/types/chart';
 import type { AiReading } from '../../lib/types/chart';
-import { toast } from '../../lib/toast';
 
 // ---------------------------------------------------------------------------
 // Types
@@ -135,18 +137,19 @@ function InputField({
 }) {
   return (
     <div className="flex flex-col gap-1.5">
-      <label htmlFor={id} className="text-xs font-semibold uppercase tracking-[0.16em] text-[#B8BCC8]">
+      <label htmlFor={id} className="text-xs font-semibold uppercase tracking-[0.16em] text-secondary">
         {label}
       </label>
       <div className="relative">
         {Icon && (
-          <div className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-[#B8BCC8]/50">
+          <div className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-secondary/50">
             <Icon size={14} />
           </div>
         )}
         <input
           id={id}
           type={type}
+          required
           value={value}
           onChange={(e) => onChange(e.target.value)}
           placeholder={placeholder}
@@ -165,7 +168,7 @@ function OrbitalLoader() {
       <motion.div
         animate={{ rotate: 360 }}
         transition={{ duration: 8, repeat: Infinity, ease: 'linear' }}
-        className="absolute inset-0 rounded-full border border-[#D4AF37]/20"
+        className="absolute inset-0 rounded-full border border-gold/20"
       />
       {/* Middle ring */}
       <motion.div
@@ -187,7 +190,7 @@ function OrbitalLoader() {
         transition={{ duration: 8, repeat: Infinity, ease: 'linear' }}
         className="absolute inset-0"
       >
-        <div className="absolute -top-1 left-1/2 -translate-x-1/2 h-2.5 w-2.5 rounded-full bg-[#D4AF37] shadow-[0_0_8px_#D4AF37]" />
+        <div className="absolute -top-1 left-1/2 -translate-x-1/2 h-2.5 w-2.5 rounded-full bg-gold shadow-[0_0_8px_#D4AF37]" />
       </motion.div>
       {/* Orbiting dot inner */}
       <motion.div
@@ -202,7 +205,7 @@ function OrbitalLoader() {
         animate={{ scale: [1, 1.15, 1], opacity: [0.8, 1, 0.8] }}
         transition={{ duration: 2, repeat: Infinity }}
       >
-        <Heart size={22} className="text-[#D4AF37]" fill="#D4AF37" />
+        <Heart size={22} className="text-gold" fill="#D4AF37" />
       </motion.div>
     </div>
   );
@@ -242,7 +245,7 @@ function ScoreRing({ score, size = 140 }: { score: number; size?: number }) {
         >
           {score}
         </motion.span>
-        <span className="text-[10px] uppercase tracking-[0.16em] text-[#B8BCC8]/60">/ 100</span>
+        <span className="text-[10px] uppercase tracking-[0.16em] text-secondary/60">/ 100</span>
       </div>
     </div>
   );
@@ -277,12 +280,12 @@ function PersonCard({
       className="flex flex-1 flex-col gap-4 rounded-[20px] border border-white/10 bg-white/[0.04] p-5 backdrop-blur-xl"
     >
       <div className="flex items-center gap-3">
-        <div className="flex h-10 w-10 items-center justify-center rounded-full border border-[#D4AF37]/30 bg-[#D4AF37]/10 text-base">
+        <div className="flex h-10 w-10 items-center justify-center rounded-full border border-gold/30 bg-gold/10 text-base">
           {isUser ? '🌟' : '💫'}
         </div>
         <div>
           <p className="text-sm font-semibold text-white">{name}</p>
-          <p className="text-[10px] uppercase tracking-[0.14em] text-[#B8BCC8]/60">{isUser ? 'You' : 'Partner'}</p>
+          <p className="text-[10px] uppercase tracking-[0.14em] text-secondary/60">{isUser ? 'You' : 'Partner'}</p>
         </div>
       </div>
       <div className="flex flex-col gap-2">
@@ -292,7 +295,7 @@ function PersonCard({
           { label: 'Rising', value: ascendant, color: THEME.signColors[ascendant] ?? THEME.colors.purple, icon: '⬆️' },
         ].map(({ label, value, color, icon }) => (
           <div key={label} className="flex items-center justify-between rounded-lg border border-white/[0.06] bg-white/[0.03] px-3 py-2">
-            <span className="text-xs text-[#B8BCC8]/70">{icon} {label}</span>
+            <span className="text-xs text-secondary/70">{icon} {label}</span>
             <span className="text-xs font-semibold" style={{ color }}>{value}</span>
           </div>
         ))}
@@ -310,17 +313,16 @@ type Phase = 'form' | 'loading' | 'results';
 export function CompatibilityTool() {
   const [phase, setPhase] = useState<Phase>('form');
 
-  // User data (from localStorage)
-  const [userChart, setUserChart] = useState<ChartResponse | null>(null);
-  const [userName, setUserName] = useState('You');
+  const { state, retry } = useSavedChart();
+  const userChart = state.status === 'ready' ? state.data.chart : null;
+  const userName = state.status === 'ready' ? state.data.birthDetails.name : 'You';
 
   // Form state
   const [form, setForm] = useState<PartnerForm>({
     name: '', date: '', time: '12:00', knownTime: false, place: '',
   });
-  const [selectedLocation, setSelectedLocation] = useState<LocationResult | null>(null);
-  const [geocoding, setGeocoding] = useState(false);
-  const [geocodeError, setGeocodeError] = useState<string | null>(null);
+  const [findingPlace, setFindingPlace] = useState(false);
+  const [selectedLocation, setSelectedLocation] = useState<GeocodeResponse | null>(null);
 
   // Results
   const [partnerChart, setPartnerChart] = useState<ChartResponse | null>(null);
@@ -331,150 +333,53 @@ export function CompatibilityTool() {
   const [error, setError] = useState<string | null>(null);
 
 
-  // Load user chart on mount
-  useEffect(() => {
-    const birth = loadBirthDetails();
-    const chart = loadChartResponse();
-    if (birth) setUserName(birth.name || 'You');
-    if (chart) setUserChart(chart);
-  }, []);
-
-  // Geocode partner's place
-  async function geocodePlace(place: string): Promise<GeocodeResponse | null> {
-    setGeocoding(true);
-    setGeocodeError(null);
-    try {
-      const url = '/api/geocode';
-      console.log(`[Compatibility Geocode] Requesting: ${url}`);
-      const res = await fetch(url, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ place }),
-      });
-      console.log(`[Compatibility Geocode] Response status: ${res.status}`);
-      const text = await res.text();
-      console.log(`[Compatibility Geocode] Response body:`, text);
-
-      if (!res.ok) {
-        throw new Error(`Geocode failed with status ${res.status}: ${text}`);
-      }
-
-      return JSON.parse(text) as GeocodeResponse;
-    } catch (err) {
-      console.error('[Compatibility Geocode] Error:', err);
-      const msg = err instanceof Error ? err.message : 'Could not find that location. Please try a more specific place name.';
-      setGeocodeError(msg);
-      toast.error(msg);
-      return null;
-    } finally {
-      setGeocoding(false);
-    }
-  }
-
-  // Submit handler
-  async function handleSubmit(e: React.FormEvent) {
-    e.preventDefault();
-    if (!userChart) {
-      setError('Your birth chart could not be loaded. Please re-enter your birth details first.');
-      return;
-    }
-    if (!form.name.trim()) {
-      setError("Please enter your partner's name.");
-      return;
-    }
-    if (!form.date) {
-      setError("Please enter your partner's date of birth.");
-      return;
-    }
-    if (!form.place.trim() || !selectedLocation) {
-      setError("Please select a valid birthplace from the suggestions.");
-      return;
-    }
+  async function handleSubmit(event: React.FormEvent) {
+    event.preventDefault();
+    if (!userChart || phase !== 'form' || findingPlace) return;
+    if (!form.name.trim()) { setError('Enter your partner’s name.'); document.getElementById('partner-name')?.focus(); return; }
+    const issue = validateDate(form.date) ?? validateTime(form.time, form.knownTime) ?? validatePlace(form.place);
+    if (issue) { setError(issue.message); document.getElementById("partner-" + issue.field)?.focus(); return; }
 
     setError(null);
     setPhase('loading');
-
-    // Step 1: Fetch partner chart from Next.js proxy route with persist=false
     try {
-      const url = '/api/chart';
-      const body = {
-        name: form.name,
-        date: form.date,
+      const location = selectedLocation ?? await geocodePlace(form.place);
+      setSelectedLocation(location);
+      const chart2 = await generateChart({
+        ...form,
+        name: form.name.trim(),
+        place: form.place.trim(),
         time: form.knownTime ? form.time : '12:00',
-        place: selectedLocation.displayPlace,
-        knownTime: form.knownTime,
-        latitude: selectedLocation.latitude,
-        longitude: selectedLocation.longitude,
-        timezone: selectedLocation.timezone,
-        displayPlace: selectedLocation.displayPlace,
-        persist: false,
-      };
+        latitude: location.latitude,
+        longitude: location.longitude,
+        timezone: location.timezone,
+        displayPlace: location.displayName,
+      }, { persist: false });
 
-      console.log(`[Compatibility Chart] Requesting: ${url}`);
-      console.log(`[Compatibility Chart] Request body:`, JSON.stringify(body));
-
-      const chartRes = await fetch(url, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(body),
-      });
-
-      console.log(`[Compatibility Chart] Response status: ${chartRes.status}`);
-      const chartText = await chartRes.text();
-      console.log(`[Compatibility Chart] Response body:`, chartText);
-
-      if (!chartRes.ok) {
-        throw new Error(`Chart API returned status ${chartRes.status}: ${chartText}`);
-      }
-
-      const chart2: ChartResponse = JSON.parse(chartText);
+      const scores = computeScores(userChart, chart2);
       setPartnerChart(chart2);
-
-      // Step 3: Compute scores
-      const cats = computeScores(userChart, chart2);
-      setCategories(cats);
-      setOverall(overallScore(cats));
-
-      // Step 4: Fetch AI narrative
+      setCategories(scores);
+      setOverall(overallScore(scores));
       setNarrativeLoading(true);
       setPhase('results');
 
       try {
-        const compUrl = '/api/compatibility-reading';
-        console.log(`[Compatibility Narrative] Requesting: ${compUrl}`);
-        const narRes = await fetch(compUrl, {
+        const response = await fetch('/api/compatibility-reading', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            chart1: userChart,
-            chart2: chart2,
-            name1: userName,
-            name2: form.name,
-          }),
+          body: JSON.stringify({ chart1: userChart, chart2, name1: userName, name2: form.name.trim() }),
+          signal: AbortSignal.timeout(30_000),
         });
-
-        console.log(`[Compatibility Narrative] Response status: ${narRes.status}`);
-        const narText = await narRes.text();
-        console.log(`[Compatibility Narrative] Response body:`, narText);
-
-        if (narRes.ok) {
-          setNarrative(JSON.parse(narText));
-        } else {
-          console.warn(`[Compatibility Narrative] Failed with status ${narRes.status}`);
-          toast.error('AI compatibility narrative could not be generated.');
-        }
-      } catch (narErr) {
-        console.error('[Compatibility Narrative] Error:', narErr);
-        toast.error('Connection failed generating AI compatibility narrative.');
+        if (!response.ok) throw new Error('Narrative unavailable');
+        setNarrative(await response.json() as AiReading);
+      } catch {
+        setNarrative(null);
       } finally {
         setNarrativeLoading(false);
       }
-    } catch (err) {
-      console.error('[Compatibility Chart] Error:', err);
+    } catch (cause) {
       setPhase('form');
-      const msg = err instanceof Error ? err.message : 'Unknown error';
-      setError(`Could not generate partner chart: ${msg}`);
-      toast.error(`Partner chart generation failed: ${msg}`);
+      setError(cause instanceof Error ? cause.message : "Couldn’t calculate the second chart. Please try again.");
     }
   }
 
@@ -487,6 +392,7 @@ export function CompatibilityTool() {
     setNarrativeLoading(false);
     setError(null);
     setForm({ name: '', date: '', time: '12:00', knownTime: false, place: '' });
+    setSelectedLocation(null);
   }
 
   // ---------------------------------------------------------------------------
@@ -494,24 +400,11 @@ export function CompatibilityTool() {
   // ---------------------------------------------------------------------------
 
   return (
-    <div className="mx-auto max-w-4xl pb-24 pt-28">
-
-      {/* ---- Header ---- */}
-      <motion.div
-        initial={{ opacity: 0, y: 20 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.5 }}
-        className="mb-10"
-      >
-        <p className="mb-3 text-[11px] font-semibold uppercase tracking-[0.25em] text-gold">Vedic Compatibility</p>
-        <h1 className="font-display text-4xl font-medium tracking-tight text-text sm:text-5xl">
-          Cosmic Connection
-        </h1>
-        <p className="mt-4 text-[14px] text-secondary leading-relaxed max-w-2xl">
-          Discover the astrological harmony between you and your partner.
-        </p>
-      </motion.div>
-
+    <div className="workspace-page">
+      <WorkspaceHeading title="Compatibility" description="Compare your birth chart with a partner’s to explore shared patterns and points of difference." icon={Heart} />
+      {state.status !== 'ready' ? (
+        <ChartState status={state.status} onRetry={retry} title="Start with your birth chart" description="Create your own chart before comparing it with a partner’s." />
+      ) : (
       <AnimatePresence mode="wait">
 
         {/* ====================== PHASE 1: FORM ====================== */}
@@ -523,15 +416,15 @@ export function CompatibilityTool() {
             exit={{ opacity: 0, y: -16 }}
             transition={{ duration: 0.45 }}
           >
-            <form onSubmit={handleSubmit}>
-              <div className="rounded-[28px] border border-white/10 bg-white/[0.04] p-8 backdrop-blur-xl">
+            <form onSubmit={handleSubmit} className="max-w-3xl">
+              <div className="workspace-panel p-4 sm:p-6">
 
                 {/* Section label */}
                 <div className="mb-6 flex items-center gap-2.5">
-                  <div className="flex h-8 w-8 items-center justify-center rounded-xl border border-[#D4AF37]/30 bg-[#D4AF37]/10">
-                    <Heart size={14} className="text-[#D4AF37]" />
+                  <div className="flex h-8 w-8 items-center justify-center rounded-xl border border-gold/30 bg-gold/10">
+                    <Heart size={14} className="text-gold" />
                   </div>
-                  <p className="text-xs font-semibold uppercase tracking-[0.2em] text-[#D4AF37]">
+                  <p className="text-xs font-semibold uppercase tracking-[0.2em] text-gold">
                     Partner's Birth Details
                   </p>
                 </div>
@@ -562,11 +455,11 @@ export function CompatibilityTool() {
 
                   {/* Time + checkbox */}
                   <div className="flex flex-col gap-1.5">
-                    <label htmlFor="partner-time" className="text-xs font-semibold uppercase tracking-[0.16em] text-[#B8BCC8]">
+                    <label htmlFor="partner-time" className="text-xs font-semibold uppercase tracking-[0.16em] text-secondary">
                       Time of Birth
                     </label>
                     <div className="relative">
-                      <div className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-[#B8BCC8]/50">
+                      <div className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-secondary/50">
                         <Clock size={14} />
                       </div>
                       <input
@@ -575,10 +468,11 @@ export function CompatibilityTool() {
                         value={form.time}
                         onChange={(e) => setForm((f) => ({ ...f, time: e.target.value }))}
                         disabled={!form.knownTime}
-                        className="w-full rounded-[16px] border border-white/10 bg-background/50 py-3 pl-10 pr-4 text-[14px] text-text transition-all outline-none focus:border-gold/30 focus:bg-surface-hover focus:shadow-[0_0_20px_rgba(212,175,55,0.05)] disabled:opacity-40"
+                        required={form.knownTime}
+                        className="astra-input pl-10"
                       />
                     </div>
-                    <label className="flex cursor-pointer items-center gap-2 text-xs text-[#B8BCC8]/70">
+                    <label className="flex cursor-pointer items-center gap-2 text-xs text-secondary/70">
                       <input
                         type="checkbox"
                         checked={form.knownTime}
@@ -591,51 +485,32 @@ export function CompatibilityTool() {
 
                   {/* Place */}
                   <div className="sm:col-span-2">
-                    <label className="mb-1.5 block text-xs font-semibold uppercase tracking-[0.16em] text-[#B8BCC8]">
-                      Birthplace
-                    </label>
-                    <LocationAutocomplete
-                      onLocationSelect={(loc) => setSelectedLocation(loc)}
-                      onInputChange={(v) => setForm((f) => ({ ...f, place: v }))}
+                    <BirthplaceField
+                      id="partner-place"
+                      value={form.place}
+                      result={selectedLocation}
+                      onResolve={setSelectedLocation}
+                      onSearchingChange={setFindingPlace}
+                      onChange={(place) => setForm((previous) => ({ ...previous, place }))}
                     />
                   </div>
                 </div>
 
                 {/* Error */}
-                {(error || geocodeError) && (
+                {error && (
                   <motion.div
                     initial={{ opacity: 0, height: 0 }}
                     animate={{ opacity: 1, height: 'auto' }}
-                    className="mt-5 flex items-start gap-2.5 rounded-2xl border border-red-400/20 bg-red-400/8 p-4 text-sm text-red-400"
+                    role="alert"
+                    className="astra-form-error mt-5 flex items-start gap-2"
                   >
                     <AlertCircle size={15} className="mt-0.5 flex-shrink-0" />
-                    <span>{error ?? geocodeError}</span>
+                    <span>{error}</span>
                   </motion.div>
                 )}
 
                 {/* Submit */}
-                <motion.button
-                  type="submit"
-                  whileHover={{ scale: 1.01 }}
-                  whileTap={{ scale: 0.98 }}
-                  disabled={geocoding}
-                  className="mt-7 flex w-full items-center justify-center gap-2.5 rounded-[16px] bg-gold px-6 py-4 text-sm font-semibold text-black shadow-goldGlow transition-all hover:bg-gold-muted hover:scale-[1.01] disabled:opacity-50 disabled:shadow-none"
-                >
-                  {geocoding ? (
-                    <>
-                      <motion.div animate={{ rotate: 360 }} transition={{ duration: 1, repeat: Infinity, ease: 'linear' }}>
-                        <Sparkles size={16} />
-                      </motion.div>
-                      Locating birthplace…
-                    </>
-                  ) : (
-                    <>
-                      <Heart size={16} fill="currentColor" />
-                      Generate Compatibility Report
-                      <ChevronRight size={14} />
-                    </>
-                  )}
-                </motion.button>
+                <button type="submit" className="astra-button mt-6" disabled={findingPlace}>Compare charts <ChevronRight size={16} aria-hidden="true" /></button>
               </div>
             </form>
           </motion.div>
@@ -649,7 +524,8 @@ export function CompatibilityTool() {
             animate={{ opacity: 1, scale: 1 }}
             exit={{ opacity: 0, scale: 0.96 }}
             transition={{ duration: 0.4 }}
-            className="flex flex-col items-center gap-8 py-20"
+            role="status"
+            className="workspace-panel flex flex-col items-center gap-5 p-8 sm:p-14"
           >
             <OrbitalLoader />
             <div className="text-center">
@@ -658,24 +534,11 @@ export function CompatibilityTool() {
                 transition={{ duration: 2, repeat: Infinity }}
                 className="font-display text-2xl font-semibold text-white"
               >
-                Calculating cosmic connection…
+                Comparing your charts…
               </motion.p>
-              <p className="mt-2 text-sm text-[#B8BCC8]/70">
+              <p className="mt-2 text-sm text-secondary/70">
                 Mapping planetary positions and elemental affinities
               </p>
-            </div>
-            <div className="flex gap-2">
-              {['Generating charts', 'Computing harmony', 'Consulting the stars'].map((step, i) => (
-                <motion.span
-                  key={step}
-                  initial={{ opacity: 0 }}
-                  animate={{ opacity: [0, 0.7, 0.4] }}
-                  transition={{ delay: i * 0.8, duration: 1.2, repeat: Infinity }}
-                  className="rounded-full border border-white/10 bg-white/[0.04] px-3 py-1 text-[11px] text-[#B8BCC8]/60"
-                >
-                  {step}
-                </motion.span>
-              ))}
             </div>
           </motion.div>
         )}
@@ -695,9 +558,9 @@ export function CompatibilityTool() {
               initial={{ opacity: 0, y: 20 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ delay: 0.05 }}
-              className="rounded-[28px] border border-white/5 bg-surface p-6 shadow-premium-card"
+              className="workspace-panel p-4 sm:p-6"
             >
-              <p className="mb-5 text-xs font-semibold uppercase tracking-[0.2em] text-[#D4AF37]">
+              <p className="mb-5 text-xs font-semibold uppercase tracking-[0.2em] text-gold">
                 ✦ The Pairing
               </p>
 
@@ -730,11 +593,11 @@ export function CompatibilityTool() {
 
               {/* Overall score */}
               <div className="mt-8 flex flex-col items-center gap-3">
-                <p className="text-xs font-semibold uppercase tracking-[0.2em] text-[#B8BCC8]/70">
+                <p className="text-xs font-semibold uppercase tracking-[0.2em] text-secondary/70">
                   Compatibility Score
                 </p>
                 <ScoreRing score={overall} size={148} />
-                <p className="text-center text-sm text-[#B8BCC8]">
+                <p className="text-center text-sm text-secondary">
                   {overall >= 70
                     ? 'A deeply harmonious cosmic pairing with natural flow and alignment.'
                     : overall >= 50
@@ -749,9 +612,9 @@ export function CompatibilityTool() {
               initial={{ opacity: 0, y: 20 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ delay: 0.15 }}
-              className="rounded-[28px] border border-white/5 bg-surface p-6 shadow-premium-card"
+              className="workspace-panel p-4 sm:p-6"
             >
-              <p className="mb-5 text-xs font-semibold uppercase tracking-[0.2em] text-[#D4AF37]">
+              <p className="mb-5 text-xs font-semibold uppercase tracking-[0.2em] text-gold">
                 ✦ Compatibility Dimensions
               </p>
 
@@ -780,7 +643,7 @@ export function CompatibilityTool() {
                         </span>
                       </div>
                       <ScoreBar score={cat.score} color={cat.color} />
-                      <p className="mt-2.5 text-xs leading-5 text-[#B8BCC8]/80">{cat.description}</p>
+                      <p className="mt-2.5 text-xs leading-5 text-secondary/80">{cat.description}</p>
                     </motion.div>
                   );
                 })}
@@ -792,17 +655,17 @@ export function CompatibilityTool() {
               initial={{ opacity: 0, y: 20 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ delay: 0.3 }}
-              className="rounded-[28px] border border-white/10 bg-white/[0.04] p-6 backdrop-blur-xl"
+              className="workspace-panel p-4 sm:p-6"
             >
               <div className="mb-5 flex items-center justify-between">
-                <p className="text-xs font-semibold uppercase tracking-[0.2em] text-[#D4AF37]">
+                <p className="text-xs font-semibold uppercase tracking-[0.2em] text-gold">
                   ✦ Cosmic Connection — Strengths &amp; Growth Areas
                 </p>
                 {narrativeLoading && (
                   <motion.span
                     animate={{ opacity: [1, 0.4, 1] }}
                     transition={{ duration: 1.4, repeat: Infinity }}
-                    className="text-xs text-[#B8BCC8]/60"
+                    className="text-xs text-secondary/60"
                   >
                     Consulting the stars…
                   </motion.span>
@@ -839,7 +702,7 @@ export function CompatibilityTool() {
                     </div>
                     <p className="text-base font-semibold text-white">{narrative.title}</p>
                   </div>
-                  <div className="leading-7 text-[#B8BCC8]">
+                  <div className="leading-7 text-secondary">
                     {narrative.description.split('\n\n').map((para, i) => (
                       <p key={i} className={i > 0 ? 'mt-4' : ''}>{para}</p>
                     ))}
@@ -848,7 +711,7 @@ export function CompatibilityTool() {
               )}
 
               {!narrativeLoading && !narrative && (
-                <p className="text-sm text-[#B8BCC8]/60">
+                <p className="text-sm text-secondary/60">
                   AI narrative is unavailable at this time. Your compatibility scores above reflect the astrological analysis.
                 </p>
               )}
@@ -862,16 +725,19 @@ export function CompatibilityTool() {
               className="flex justify-center"
             >
               <button
+                type="button"
+                disabled={narrativeLoading}
                 onClick={reset}
-                className="flex items-center gap-2 rounded-2xl border border-white/10 bg-white/[0.04] px-5 py-2.5 text-sm text-[#B8BCC8] transition hover:border-white/20 hover:text-white"
+                className="astra-button astra-button-secondary"
               >
                 <RefreshCw size={14} />
-                Analyse Another Partner
+                Compare another chart
               </button>
             </motion.div>
           </motion.div>
         )}
       </AnimatePresence>
+      )}
     </div>
   );
 }

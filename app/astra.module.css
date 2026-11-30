@@ -9,7 +9,7 @@
 }
 
 .site { padding-inline: clamp(1.25rem, 6vw, 6rem); }
-.site :is(a, button):focus-visible, .chat :is(a, button, textarea):focus-visible {
+.site :is(a, button):focus-visible, .chat :is(a, button, textarea, [tabindex]):focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 4px;
 }
@@ -135,7 +135,7 @@
 .features { padding-block: clamp(3.5rem, 8vw, 7.5rem); scroll-margin-top: 2rem; }
 .sectionHeading h2, .askBanner h2 { font-size: clamp(2rem, 5vw, 3.8rem); }
 .sectionHeading p, .askBanner p { margin-top: .9rem; max-width: 50ch; color: var(--muted); line-height: 1.65; }
-.tools { display: grid; grid-template-columns: repeat(3, 1fr); margin-top: 2rem; border-block: 1px solid var(--line); }
+.tools { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); margin-top: 2rem; border-block: 1px solid var(--line); }
 .tools li + li { border-left: 1px solid var(--line); }
 .tools a { position: relative; display: block; height: 100%; padding: 1.5rem; transition: background .2s; }
 .tools a:hover { background: #211723; }
@@ -159,7 +159,7 @@
 }
 .chatHeader, .composer { padding: clamp(.75rem, 2vw, 1.25rem); background: #19131f; }
 .chatHeader { display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid var(--line); gap: .6rem; }
-.chatHeader .brand { display: flex; align-items: center; gap: .6rem; font-size: .85rem; }
+.chatHeader h1 { display: flex; align-items: center; gap: .6rem; font-size: .95rem; letter-spacing: 0; }
 .chatHeader button, .messageActions button { display: inline-flex; min-height: 2.75rem; align-items: center; gap: .4rem; padding-inline: .35rem; color: var(--muted); font-size: .8rem; }
 .chatHeader button:hover, .messageActions button:hover { color: var(--paper); }
 .chat button:disabled { opacity: .55; cursor: not-allowed; }
@@ -203,3 +203,11 @@
   .tools li + li { border-left: 0; border-top: 1px solid var(--line); }
   .suggestions { grid-template-columns: 1fr; }
 }
+
+@media (min-width: 541px) and (max-width: 900px) {
+  .tools { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .tools li:nth-child(odd) { border-left: 0; }
+  .tools li:nth-child(n + 3) { border-top: 1px solid var(--line); }
+}
+
+.chat :focus-visible { outline-offset: -2px; }

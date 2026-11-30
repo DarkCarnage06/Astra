@@ -18,28 +18,12 @@ export default function RemediesDashboard({ chart }: RemediesDashboardProps) {
   }, [chart]);
 
   return (
-    <div className="mx-auto max-w-7xl px-6 pb-24 pt-8 lg:px-8">
-      {/* Header */}
-      <motion.div
-        initial={{ opacity: 0, y: 15 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.5 }}
-        className="mb-8"
-      >
-        <p className="text-[11px] font-semibold uppercase tracking-[0.25em] text-gold mb-3">Cosmic Alignment &amp; Relief</p>
-        <h1 className="font-display text-4xl font-medium tracking-tight text-text sm:text-5xl">
-          Traditional Remedies
-        </h1>
-        <p className="mt-4 text-[14px] text-secondary leading-relaxed max-w-2xl">
-          Personalized recommendations, mantras, and gemstones calculated from your planetary positions to strengthen weak chart sectors and bring life balance.
-        </p>
-      </motion.div>
-
+    <div>
       <div className="grid gap-8 lg:grid-cols-[1.8fr_1.2fr]">
         {/* Left Column — Planetary Strengthening */}
         <div className="flex flex-col gap-6">
           <h2 className="text-lg font-semibold text-white flex items-center gap-2 border-b border-white/10 pb-3">
-            <Flame className="text-[#D4AF37]" size={18} />
+            <Flame className="text-gold" size={18} />
             Planetary Strengthening
           </h2>
 
@@ -96,17 +80,17 @@ export default function RemediesDashboard({ chart }: RemediesDashboardProps) {
                   {/* Details Grid */}
                   <div className="grid gap-4 sm:grid-cols-2 text-xs">
                     <div>
-                      <p className="text-[#B8BCC8] font-semibold mb-1">Deity / Focus:</p>
+                      <p className="text-secondary font-semibold mb-1">Deity / Focus:</p>
                       <p className="text-white mb-3">{rem.deity}</p>
 
                       {rem.fastingDay && (
                         <>
-                          <p className="text-[#B8BCC8] font-semibold mb-1">Fasting Day:</p>
-                          <p className="text-[#D4AF37] font-semibold mb-3">{rem.fastingDay}</p>
+                          <p className="text-secondary font-semibold mb-1">Fasting Day:</p>
+                          <p className="text-gold font-semibold mb-3">{rem.fastingDay}</p>
                         </>
                       )}
 
-                      <p className="text-[#B8BCC8] font-semibold mb-1">Color Suggestions:</p>
+                      <p className="text-secondary font-semibold mb-1">Color Suggestions:</p>
                       <div className="flex flex-wrap gap-1">
                         {rem.colors.map((c) => (
                           <span key={c} className="rounded bg-white/5 px-2 py-0.5 text-white/80 border border-white/5">
@@ -117,14 +101,14 @@ export default function RemediesDashboard({ chart }: RemediesDashboardProps) {
                     </div>
 
                     <div>
-                      <p className="text-[#B8BCC8] font-semibold mb-1">Suggested Donations:</p>
+                      <p className="text-secondary font-semibold mb-1">Suggested Donations:</p>
                       <ul className="list-disc pl-4 text-white/90 space-y-1 mb-3">
                         {rem.donations.map((d) => (
                           <li key={d}>{d}</li>
                         ))}
                       </ul>
 
-                      <p className="text-[#B8BCC8] font-semibold mb-1">Lifestyle Adjustments:</p>
+                      <p className="text-secondary font-semibold mb-1">Lifestyle Adjustments:</p>
                       <ul className="list-disc pl-4 text-white/90 space-y-1">
                         {rem.lifestyle.map((l) => (
                           <li key={l}>{l}</li>
@@ -137,7 +121,7 @@ export default function RemediesDashboard({ chart }: RemediesDashboardProps) {
             })
           ) : (
             <div className="flex flex-col items-center justify-center py-12 rounded-3xl border border-white/10 bg-white/5 text-center">
-              <p className="text-sm text-[#B8BCC8]">All your key planets are placed strongly. No specific strengthening required.</p>
+              <p className="text-sm text-secondary">All your key planets are placed strongly. No specific strengthening required.</p>
             </div>
           )}
         </div>
@@ -145,7 +129,7 @@ export default function RemediesDashboard({ chart }: RemediesDashboardProps) {
         {/* Right Column — Gemstones */}
         <div className="flex flex-col gap-6">
           <h2 className="text-lg font-semibold text-white flex items-center gap-2 border-b border-white/10 pb-3">
-            <Gem className="text-[#D4AF37]" size={18} />
+            <Gem className="text-gold" size={18} />
             Gemstone Recommendations
           </h2>
 
@@ -195,14 +179,14 @@ export default function RemediesDashboard({ chart }: RemediesDashboardProps) {
               </motion.div>
             ))
           ) : (
-            <div className="rounded-3xl border border-white/10 bg-white/[0.02] p-6 text-center text-xs text-[#B8BCC8] leading-5">
+            <div className="rounded-3xl border border-white/10 bg-white/[0.02] p-6 text-center text-xs text-secondary leading-5">
               No gemstones are recommended at this time. Traditional Vedic guidelines caution against prescribing gemstones when the respective planetary lords are placed in unstable houses (6th, 8th, or 12th) to avoid intensifying challenging influences.
             </div>
           )}
 
           {/* Gemstone Disclaimer */}
-          <div className="flex gap-2.5 rounded-2xl border border-white/5 bg-white/[0.01] p-4 text-[10px] leading-4 text-[#B8BCC8]/60">
-            <AlertCircle size={14} className="mt-0.5 flex-shrink-0 text-[#B8BCC8]/40" />
+          <div className="flex gap-2.5 rounded-2xl border border-white/5 bg-white/[0.01] p-4 text-[10px] leading-4 text-secondary/60">
+            <AlertCircle size={14} className="mt-0.5 flex-shrink-0 text-secondary/40" />
             <span>
               <strong>Disclaimer:</strong> {remedies.disclaimer}
             </span>

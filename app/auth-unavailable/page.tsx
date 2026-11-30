@@ -1,5 +1,6 @@
+import { ArrowLeft, CircleAlert } from 'lucide-react';
 import Link from 'next/link';
-import styles from '../astra.module.css';
+import { EntryLayout } from '../../components/ui/entry-layout';
 
 export const metadata = {
   title: 'Sign-in unavailable · Astra',
@@ -8,12 +9,13 @@ export const metadata = {
 
 export default function AuthUnavailable() {
   return (
-    <main id="main-content" className={styles.site}>
-      <section className="mx-auto flex min-h-screen max-w-xl flex-col justify-center gap-5 py-8">
-        <h1 className="font-display text-4xl">Sign-in is currently unavailable.</h1>
-        <p>Account features, including your birth chart and Ask Astra, need sign-in.</p>
-        <Link href="/" className={styles.primary}>Back to Astra</Link>
+    <EntryLayout title={<>Sign-in is <em>unavailable.</em></>} description="Astra couldn’t open account features right now. You can still explore the site.">
+      <section className="astra-entry-panel grid gap-4" aria-labelledby="sign-in-next">
+        <CircleAlert className="text-gold" size={24} aria-hidden="true" />
+        <h2 id="sign-in-next" className="font-display text-2xl font-medium">Explore Astra</h2>
+        <p className="text-sm leading-relaxed text-secondary">Come back later to sign in, open your birth chart, or start a conversation.</p>
+        <Link href="/#features" className="astra-button"><ArrowLeft size={16} aria-hidden="true" /> Explore Astra’s tools</Link>
       </section>
-    </main>
+    </EntryLayout>
   );
 }

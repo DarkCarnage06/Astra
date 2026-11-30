@@ -1,10 +1,11 @@
 import Link from 'next/link';
-import { ArrowDown, ArrowRight, ArrowUpRight, Eclipse, Orbit, ScanLine, Sparkles, Waypoints } from 'lucide-react';
+import { ArrowDown, ArrowRight, ArrowUpRight, CalendarDays, Eclipse, Orbit, ScanLine, Sparkles, Waypoints } from 'lucide-react';
 import styles from './astra.module.css';
 
 const tools = [
   { title: 'Birth chart', description: 'See the sidereal sky from the place and moment you were born.', href: '/birth-form', Icon: ScanLine },
   { title: 'Dasha timeline', description: 'Follow the planetary periods that organize your chart into chapters.', href: '/dashboard/timeline', Icon: Orbit },
+  { title: 'Daily Panchang', description: 'Explore today’s lunar day, Nakshatra, and traditional Muhurtas.', href: '/dashboard/panchang', Icon: CalendarDays },
   { title: 'Compatibility', description: 'Compare two charts and reflect on the patterns you share.', href: '/dashboard/compatibility', Icon: Waypoints },
 ];
 
@@ -16,11 +17,12 @@ export default function Home() {
         <nav aria-label="Main navigation">
           <a href="#features">Explore</a>
           <Link href="/ask-astra">Ask Astra</Link>
+          <Link href="/dashboard">Dashboard</Link>
           <Link href="/sign-in">Sign in <ArrowUpRight size={13} aria-hidden="true" /></Link>
         </nav>
       </header>
 
-      <main id="main-content">
+      <main id="main-content" tabIndex={-1}>
         <section className={styles.hero} aria-labelledby="astra-title">
           <div className={styles.intro}>
             <h1 id="astra-title" className={styles.title}>A sky of <em>your own.</em></h1>

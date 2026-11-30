@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState, useMemo } from 'react';
+import { useState, useMemo } from 'react';
 import { motion } from 'framer-motion';
 import {
   Clock,
@@ -17,9 +17,9 @@ import {
   Orbit,
 } from 'lucide-react';
 
-import { loadChartResponse, loadBirthDetails } from '../../lib/storage';
+import { useSavedChart } from '../../lib/use-saved-chart';
+import { ChartState, WorkspaceHeading } from './workspace-page';
 import { THEME } from '../../config/theme';
-import type { ChartResponse, BirthDetails } from '../../lib/types/chart';
 
 // ---------------------------------------------------------------------------
 // Vimshottari constants
@@ -225,35 +225,6 @@ function getProgress(start: Date, end: Date): number {
 }
 
 // ---------------------------------------------------------------------------
-// Empty state
-// ---------------------------------------------------------------------------
-
-function EmptyState() {
-  return (
-    <div className="flex flex-col items-center justify-center min-h-[60vh] gap-6 text-center">
-      <div
-        className="w-20 h-20 rounded-full flex items-center justify-center"
-        style={{ background: 'rgba(212,175,55,0.12)', border: '1px solid rgba(212,175,55,0.25)' }}
-      >
-        <CalendarDays className="w-9 h-9" style={{ color: THEME.colors.gold }} />
-      </div>
-      <div>
-        <h3 className="text-xl font-semibold text-white/90 mb-2">No chart found</h3>
-        <p className="text-white/50 max-w-xs">
-          Generate your birth chart first to view your Vimshottari Dasha timeline.
-        </p>
-      </div>
-      <a
-        href="/dashboard"
-        className="px-6 py-2.5 rounded-full text-sm font-semibold transition-all duration-200 bg-gold text-black shadow-goldGlow hover:scale-105 hover:bg-gold-muted"
-      >
-        Go to Dashboard
-      </a>
-    </div>
-  );
-}
-
-// ---------------------------------------------------------------------------
 // Planet glyph
 // ---------------------------------------------------------------------------
 
@@ -268,30 +239,29 @@ function PlanetIcon({ lord, size = 18 }: { lord: string; size?: number }) {
 
 interface TimelineCardProps {
   period: MahadashaPeriod;
-  index: number;
   onClick: () => void;
   isSelected: boolean;
 }
 
-function TimelineCard({ period, index, onClick, isSelected }: TimelineCardProps) {
+function TimelineCard({ period, onClick, isSelected }: TimelineCardProps) {
   const color = THEME.planetColors[period.lord] ?? '#D4AF37';
   const progress = period.isCurrent ? getProgress(period.startDate, period.endDate) : 0;
 
   return (
-    <motion.div
-      initial={{ opacity: 0, x: -24 }}
-      animate={{ opacity: 1, x: 0 }}
-      transition={{ duration: 0.45, delay: index * 0.09 }}
+    <button
+      type="button"
+      aria-pressed={isSelected}
       onClick={onClick}
-      className="relative cursor-pointer group"
+      className="group relative block w-full cursor-pointer text-left"
     >
       {/* Connector dot */}
-      <div
+      <span
         className="absolute -left-[2.35rem] top-5 z-10 flex items-center justify-center"
         style={{ width: 18, height: 18 }}
       >
-        <div
-          className="rounded-full transition-all duration-300"
+        <span
+          aria-hidden="true"
+          className="rounded-full"
           style={{
             width: period.isCurrent ? 18 : 12,
             height: period.isCurrent ? 18 : 12,
@@ -303,27 +273,26 @@ function TimelineCard({ period, index, onClick, isSelected }: TimelineCardProps)
             boxShadow: period.isCurrent ? `0 0 14px ${color}88, 0 0 6px ${color}` : 'none',
           }}
         />
-      </div>
+      </span>
 
       {/* Card */}
-      <div
-        className="ml-2 rounded-[20px] p-4 transition-all duration-300 group-hover:scale-[1.02] shadow-premium-card"
+      <span
+        className="ml-2 block rounded-2xl p-4 transition-all duration-300 group-hover:bg-surface-hover"
         style={{
           background: period.isCurrent
             ? `linear-gradient(135deg, rgba(212,175,55,0.10), transparent)`
             : isSelected && !period.isCurrent
             ? 'rgba(255,255,255,0.07)'
-            : 'var(--surface)',
-          border: period.isCurrent
+            : 'rgb(var(--color-surface))',
+          border: isSelected
+            ? '1px solid var(--astra-accent)'
+            : period.isCurrent
             ? `1px solid ${color}44`
-            : isSelected
-            ? '1px solid rgba(255,255,255,0.14)'
             : '1px solid rgba(255,255,255,0.05)',
-          opacity: period.isPast ? 0.6 : 1,
         }}
       >
-        <div className="flex items-center justify-between mb-1.5">
-          <div className="flex items-center gap-2">
+        <span className="flex items-center justify-between mb-1.5">
+          <span className="flex items-center gap-2">
             <PlanetIcon lord={period.lord} size={16} />
             <span
               className="text-sm font-semibold"
@@ -343,33 +312,30 @@ function TimelineCard({ period, index, onClick, isSelected }: TimelineCardProps)
                 Current
               </span>
             )}
-          </div>
-          <span className="text-xs text-white/35">{period.durationYears} yrs</span>
-        </div>
+          </span>
+          <span className="text-xs text-secondary">{period.durationYears} yrs</span>
+        </span>
 
-        <p className="text-xs text-white/40">
+        <span className="block text-xs text-secondary">
           {formatDate(period.startDate)} — {formatDate(period.endDate)}
-        </p>
+        </span>
 
         {period.isCurrent && (
-          <div className="mt-3">
-            <div className="flex justify-between text-[10px] text-white/40 mb-1">
+          <span className="mt-3 block">
+            <span className="mb-1 flex justify-between gap-2 text-xs text-secondary">
               <span>{progress.toFixed(0)}% elapsed</span>
               <span>{(100 - progress).toFixed(0)}% remaining</span>
-            </div>
-            <div className="h-1 rounded-full overflow-hidden" style={{ background: 'rgba(255,255,255,0.08)' }}>
-              <motion.div
-                initial={{ width: 0 }}
-                animate={{ width: `${progress}%` }}
-                transition={{ duration: 1.2, delay: 0.5, ease: 'easeOut' }}
-                className="h-full rounded-full"
-                style={{ background: `linear-gradient(90deg, ${color}88, ${color})` }}
+            </span>
+            <span className="block h-1 overflow-hidden rounded-full" style={{ background: 'rgba(255,255,255,0.08)' }}>
+              <span
+                className="block h-full rounded-full"
+                style={{ background: color, width: progress + "%" }}
               />
-            </div>
-          </div>
+            </span>
+          </span>
         )}
-      </div>
-    </motion.div>
+      </span>
+    </button>
   );
 }
 
@@ -553,16 +519,10 @@ function DetailPanel({ currentPeriod, antardashas }: DetailPanelProps) {
 // ---------------------------------------------------------------------------
 
 export function DashaTimeline() {
-  const [chart, setChart] = useState<ChartResponse | null>(null);
-  const [birth, setBirth] = useState<BirthDetails | null>(null);
-  const [mounted, setMounted] = useState(false);
-  const [selectedIdx, setSelectedIdx] = useState(0); // index in periods array for current
-
-  useEffect(() => {
-    setChart(loadChartResponse());
-    setBirth(loadBirthDetails());
-    setMounted(true);
-  }, []);
+  const { state, retry } = useSavedChart();
+  const chart = state.status === 'ready' ? state.data.chart : null;
+  const birth = state.status === 'ready' ? state.data.birthDetails : null;
+  const [selectedIdx, setSelectedIdx] = useState<number | null>(null);
 
   const periods = useMemo(() => {
     if (!chart) return [];
@@ -582,42 +542,24 @@ export function DashaTimeline() {
     );
   }, [chart]);
 
-  const selectedPeriod = periods[selectedIdx] ?? periods[currentPeriodIdx] ?? periods[0];
-
-  if (!mounted) return null;
-  if (!chart) return <EmptyState />;
+  const activeIdx = selectedIdx ?? (currentPeriodIdx >= 0 ? currentPeriodIdx : 0);
+  const selectedPeriod = periods[activeIdx];
+  function selectPeriod(index: number) {
+    setSelectedIdx(index);
+    if (window.matchMedia('(max-width: 1023px)').matches) {
+      document.getElementById('period-details')?.scrollIntoView({ block: 'start' });
+    }
+  }
 
   return (
-    <div className="max-w-6xl mx-auto">
-      {/* Page header */}
-      <motion.div
-        initial={{ opacity: 0, y: -12 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.5 }}
-        className="mb-10"
-      >
-        <div className="flex items-center gap-3 mb-2">
-          <div
-            className="w-9 h-9 rounded-[12px] flex items-center justify-center"
-            style={{ background: 'rgba(212,175,55,0.14)', border: '1px solid rgba(212,175,55,0.28)' }}
-          >
-            <CalendarDays className="w-4.5 h-4.5" style={{ color: THEME.colors.gold }} />
-          </div>
-          <h1 className="text-2xl font-bold text-white">Vimshottari Dasha</h1>
-        </div>
-        <p className="text-sm text-white/45 max-w-xl ml-12">
-          A 120-year planetary cycle revealing the timing of karmic events. Each lord rules a
-          distinct phase of life experience, unfolding in a precise sequence.
-        </p>
-        {birth?.name && (
-          <p className="text-xs text-white/30 ml-12 mt-1">
-            Timeline for <span className="text-white/50">{birth.name}</span>
-          </p>
-        )}
-      </motion.div>
-
-      {/* Two-column layout */}
-      <div className="grid grid-cols-1 lg:grid-cols-[1fr_420px] gap-8 items-start">
+    <div className="workspace-page">
+      <WorkspaceHeading title="Vimshottari Dasha" icon={CalendarDays} description={birth?.name ?
+        <>Explore {birth.name}’s planetary periods. Select a period to view its dates and interpretation.</> :
+        "Select a planetary period to explore its dates and interpretation."} />
+      {state.status !== 'ready' ? (
+        <ChartState status={state.status} onRetry={retry} title="Start with your birth chart" description="Create a chart to see the sequence of planetary periods associated with it." />
+      ) : (
+      <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
         {/* Left: Timeline */}
         <div>
           {/* Vertical line + cards */}
@@ -636,9 +578,8 @@ export function DashaTimeline() {
                 <TimelineCard
                   key={`${period.lord}-${i}`}
                   period={period}
-                  index={i}
-                  onClick={() => setSelectedIdx(i)}
-                  isSelected={selectedIdx === i}
+                  onClick={() => selectPeriod(i)}
+                  isSelected={activeIdx === i}
                 />
               ))}
             </div>
@@ -649,7 +590,7 @@ export function DashaTimeline() {
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             transition={{ delay: 0.7 }}
-            className="mt-8 ml-10 flex items-center gap-6 text-[11px] text-white/30"
+            className="ml-10 mt-6 flex flex-wrap items-center gap-3 text-xs text-secondary"
           >
             <div className="flex items-center gap-2">
               <div className="w-3 h-3 rounded-full" style={{ background: THEME.colors.gold }} />
@@ -667,6 +608,7 @@ export function DashaTimeline() {
         </div>
 
         {/* Right: Detail panel */}
+        <div id="period-details" className="scroll-mt-4" aria-live="polite">
         {selectedPeriod && selectedPeriod.isCurrent ? (
           <DetailPanel
             currentPeriod={selectedPeriod}
@@ -721,7 +663,9 @@ export function DashaTimeline() {
             </p>
           </motion.div>
         ) : null}
+        </div>
       </div>
+      )}
     </div>
   );
 }

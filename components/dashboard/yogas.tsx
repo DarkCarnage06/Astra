@@ -34,7 +34,7 @@ export default function YogasDashboard({ chart }: YogasDashboardProps) {
   const getCategoryIcon = (category: string) => {
     switch (category) {
       case 'Rajyoga':
-        return <Award className="text-[#D4AF37]" size={16} />;
+        return <Award className="text-gold" size={16} />;
       case 'Dosha':
         return <ShieldAlert className="text-red-400" size={16} />;
       case 'Yoga':
@@ -47,7 +47,7 @@ export default function YogasDashboard({ chart }: YogasDashboardProps) {
   const getStrengthColor = (strength: string) => {
     switch (strength) {
       case 'Strong':
-        return 'text-[#D4AF37] border-[#D4AF37]/30 bg-[#D4AF37]/10';
+        return 'text-gold border-gold/30 bg-gold/10';
       case 'Medium':
         return 'text-blue-400 border-blue-500/30 bg-blue-500/10';
       default:
@@ -56,23 +56,7 @@ export default function YogasDashboard({ chart }: YogasDashboardProps) {
   };
 
   return (
-    <div className="mx-auto max-w-7xl px-6 pb-24 pt-8 lg:px-8">
-      {/* Header */}
-      <motion.div
-        initial={{ opacity: 0, y: 15 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.5 }}
-        className="mb-8"
-      >
-        <p className="text-[11px] font-semibold uppercase tracking-[0.25em] text-gold mb-3">Astrological Alignments</p>
-        <h1 className="font-display text-4xl font-medium tracking-tight text-text sm:text-5xl">
-          Yogas &amp; Doshas
-        </h1>
-        <p className="mt-4 text-[14px] text-secondary leading-relaxed max-w-2xl">
-          Discover the cosmic patterns, auspicious configurations (Yogas), and challenging afflictions (Doshas) calculated from your birth chart.
-        </p>
-      </motion.div>
-
+    <div>
       {/* Category Tabs */}
       <motion.div
         initial={{ opacity: 0 }}
@@ -83,6 +67,8 @@ export default function YogasDashboard({ chart }: YogasDashboardProps) {
         {(['All', 'Rajyoga', 'Dosha', 'Yoga'] as const).map((cat) => (
           <button
             key={cat}
+            type="button"
+            aria-pressed={selectedCategory === cat}
             onClick={() => setSelectedCategory(cat)}
             className={`flex items-center gap-2 rounded-full px-5 py-2 text-[11px] font-semibold uppercase tracking-widest transition-all duration-300 ${
               selectedCategory === cat
@@ -115,7 +101,7 @@ export default function YogasDashboard({ chart }: YogasDashboardProps) {
               animate={{ opacity: 1, y: 0 }}
               transition={{ delay: idx * 0.05, duration: 0.4 }}
               key={yoga.name}
-              className={`group flex flex-col justify-between rounded-[24px] border p-6 shadow-premium-card transition-all duration-300 relative overflow-hidden ${
+              className={`group flex flex-col justify-between rounded-2xl border p-5 transition-all duration-300 relative overflow-hidden ${
                 yoga.category === 'Dosha'
                   ? 'border-red-500/10 bg-red-950/20 hover:border-red-500/30'
                   : 'border-white/5 bg-surface hover:border-gold/30 hover:bg-surface-hover'
@@ -132,7 +118,7 @@ export default function YogasDashboard({ chart }: YogasDashboardProps) {
                     >
                       {getCategoryIcon(yoga.category)}
                     </div>
-                    <h3 className="font-display text-base font-semibold text-white group-hover:text-[#D4AF37] transition-colors duration-200">
+                    <h3 className="font-display text-base font-semibold text-white group-hover:text-gold transition-colors duration-200">
                       {yoga.name}
                     </h3>
                   </div>
@@ -146,12 +132,12 @@ export default function YogasDashboard({ chart }: YogasDashboardProps) {
                 </div>
 
                 {/* Why it formed */}
-                <p className="mb-3 text-[11px] leading-5 text-[#D4AF37]/90 font-medium">
+                <p className="mb-3 text-[11px] leading-5 text-gold/90 font-medium">
                   {yoga.whyFormed}
                 </p>
 
                 {/* Significance */}
-                <p className="text-xs leading-5 text-[#B8BCC8]">
+                <p className="text-xs leading-5 text-secondary">
                   {yoga.significance}
                 </p>
               </div>
@@ -162,13 +148,13 @@ export default function YogasDashboard({ chart }: YogasDashboardProps) {
                   {yoga.affectedLifeAreas.map((area) => (
                     <span
                       key={area}
-                      className="rounded-lg bg-white/5 px-2 py-0.5 text-[10px] text-[#B8BCC8]/80 border border-white/5"
+                      className="rounded-lg bg-white/5 px-2 py-0.5 text-[10px] text-secondary/80 border border-white/5"
                     >
                       {area}
                     </span>
                   ))}
                 </div>
-                <div className="flex items-center justify-between text-[10px] text-[#B8BCC8]/60">
+                <div className="flex items-center justify-between text-[10px] text-secondary/60">
                   <span className="flex items-center gap-1">
                     Confidence score: <strong className="text-white">{yoga.confidence}%</strong>
                   </span>
@@ -189,10 +175,10 @@ export default function YogasDashboard({ chart }: YogasDashboardProps) {
             animate={{ opacity: 1 }}
             className="col-span-full flex flex-col items-center justify-center py-16 text-center"
           >
-            <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-white/5 text-[#B8BCC8]/60">
+            <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-white/5 text-secondary/60">
               <AlertTriangle size={20} />
             </div>
-            <p className="text-sm text-[#B8BCC8]">No significant occurrence detected.</p>
+            <p className="text-sm text-secondary">No significant occurrence detected.</p>
           </motion.div>
         )}
       </motion.div>
